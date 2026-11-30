@@ -1,7 +1,574 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-27 17:12:43 KST",
+  "updated_at": "2026-11-30 17:29:39 KST",
   "patterns": [
+    {
+      "date": "2026-10-27",
+      "code": "000150",
+      "name": "두산",
+      "market": "KOSPI",
+      "chg_pct": 5.66,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.0
+    },
+    {
+      "date": "2026-10-27",
+      "code": "007660",
+      "name": "이수페타시스",
+      "market": "KOSPI",
+      "chg_pct": 6.59,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 19.58
+    },
+    {
+      "date": "2026-10-27",
+      "code": "007810",
+      "name": "코리아써키트",
+      "market": "KOSPI",
+      "chg_pct": 13.4,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.55
+    },
+    {
+      "date": "2026-10-27",
+      "code": "036540",
+      "name": "SFA반도체",
+      "market": "KOSPI",
+      "chg_pct": 7.26,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.0
+    },
+    {
+      "date": "2026-10-27",
+      "code": "036930",
+      "name": "주성엔지니어링",
+      "market": "KOSPI",
+      "chg_pct": 4.3,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 42.84
+    },
+    {
+      "date": "2026-10-27",
+      "code": "042700",
+      "name": "한미반도체",
+      "market": "KOSPI",
+      "chg_pct": 4.02,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 43.27
+    },
+    {
+      "date": "2026-10-27",
+      "code": "053800",
+      "name": "안랩",
+      "market": "KOSPI",
+      "chg_pct": 15.59,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 4.1
+    },
+    {
+      "date": "2026-10-27",
+      "code": "080220",
+      "name": "제주반도체",
+      "market": "KOSPI",
+      "chg_pct": 4.24,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 13.85
+    },
+    {
+      "date": "2026-10-27",
+      "code": "158430",
+      "name": "아톤",
+      "market": "KOSPI",
+      "chg_pct": 5.15,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.53
+    },
+    {
+      "date": "2026-10-27",
+      "code": "190510",
+      "name": "나무가",
+      "market": "KOSPI",
+      "chg_pct": 29.96,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.0
+    },
+    {
+      "date": "2026-10-27",
+      "code": "222800",
+      "name": "심텍",
+      "market": "KOSPI",
+      "chg_pct": 9.23,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 4.4
+    },
+    {
+      "date": "2026-10-27",
+      "code": "240810",
+      "name": "원익IPS",
+      "market": "KOSPI",
+      "chg_pct": 4.92,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.0
+    },
+    {
+      "date": "2026-10-27",
+      "code": "263860",
+      "name": "지니언스",
+      "market": "KOSPI",
+      "chg_pct": 7.97,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.87
+    },
+    {
+      "date": "2026-10-27",
+      "code": "290550",
+      "name": "디케이티",
+      "market": "KOSPI",
+      "chg_pct": 4.07,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.35
+    },
+    {
+      "date": "2026-10-27",
+      "code": "307950",
+      "name": "현대오토에버",
+      "market": "KOSPI",
+      "chg_pct": 4.16,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 45.29
+    },
+    {
+      "date": "2026-10-27",
+      "code": "353200",
+      "name": "대덕전자",
+      "market": "KOSPI",
+      "chg_pct": 6.68,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.16
+    },
+    {
+      "date": "2026-10-27",
+      "code": "440110",
+      "name": "파두",
+      "market": "KOSPI",
+      "chg_pct": 7.14,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 71.75
+    },
+    {
+      "date": "2026-10-28",
+      "code": "007660",
+      "name": "이수페타시스",
+      "market": "KOSPI",
+      "chg_pct": 8.76,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 2.94
+    },
+    {
+      "date": "2026-10-28",
+      "code": "042510",
+      "name": "라온시큐어",
+      "market": "KOSPI",
+      "chg_pct": 7.66,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.5
+    },
+    {
+      "date": "2026-10-28",
+      "code": "053800",
+      "name": "안랩",
+      "market": "KOSPI",
+      "chg_pct": 19.63,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.15
+    },
+    {
+      "date": "2026-10-28",
+      "code": "069540",
+      "name": "빛과전자",
+      "market": "KOSPI",
+      "chg_pct": 29.88,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 3.0
+    },
+    {
+      "date": "2026-10-28",
+      "code": "203650",
+      "name": "드림시큐리티",
+      "market": "KOSPI",
+      "chg_pct": 9.15,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 7.47
+    },
+    {
+      "date": "2026-10-28",
+      "code": "222800",
+      "name": "심텍",
+      "market": "KOSPI",
+      "chg_pct": 8.79,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.71
+    },
+    {
+      "date": "2026-10-28",
+      "code": "263860",
+      "name": "지니언스",
+      "market": "KOSPI",
+      "chg_pct": 30.0,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.49
+    },
+    {
+      "date": "2026-10-28",
+      "code": "353200",
+      "name": "대덕전자",
+      "market": "KOSPI",
+      "chg_pct": 8.07,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 4.34
+    },
+    {
+      "date": "2026-10-28",
+      "code": "356680",
+      "name": "엑스게이트",
+      "market": "KOSPI",
+      "chg_pct": 12.71,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.75
+    },
+    {
+      "date": "2026-10-29",
+      "code": "005940",
+      "name": "NH투자증권",
+      "market": "KOSPI",
+      "chg_pct": 2.52,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.69
+    },
+    {
+      "date": "2026-10-29",
+      "code": "006800",
+      "name": "미래에셋증권",
+      "market": "KOSPI",
+      "chg_pct": 0.57,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 15.13
+    },
+    {
+      "date": "2026-10-29",
+      "code": "016360",
+      "name": "삼성증권",
+      "market": "KOSPI",
+      "chg_pct": 2.08,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 8.04
+    },
+    {
+      "date": "2026-10-29",
+      "code": "039490",
+      "name": "키움증권",
+      "market": "KOSPI",
+      "chg_pct": 2.38,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.71
+    },
+    {
+      "date": "2026-10-29",
+      "code": "043260",
+      "name": "성호전자",
+      "market": "KOSPI",
+      "chg_pct": 1.57,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "BB_EXTREME_SQUEEZE"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 2.81
+    },
+    {
+      "date": "2026-10-29",
+      "code": "071050",
+      "name": "한국금융지주",
+      "market": "KOSPI",
+      "chg_pct": 3.9,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 10.67
+    },
+    {
+      "date": "2026-10-30",
+      "code": "015760",
+      "name": "한국전력",
+      "market": "KOSPI",
+      "chg_pct": 1.06,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "BB_EXTREME_SQUEEZE"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 8.47
+    },
+    {
+      "date": "2026-10-30",
+      "code": "028300",
+      "name": "HLB",
+      "market": "KOSPI",
+      "chg_pct": 0.76,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "BB_EXTREME_SQUEEZE"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 10.66
+    },
+    {
+      "date": "2026-10-30",
+      "code": "030530",
+      "name": "원익홀딩스",
+      "market": "KOSPI",
+      "chg_pct": 5.17,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.29
+    },
+    {
+      "date": "2026-10-30",
+      "code": "042510",
+      "name": "라온시큐어",
+      "market": "KOSPI",
+      "chg_pct": 16.82,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 7.85
+    },
+    {
+      "date": "2026-10-30",
+      "code": "053800",
+      "name": "안랩",
+      "market": "KOSPI",
+      "chg_pct": 17.98,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.88
+    },
+    {
+      "date": "2026-10-30",
+      "code": "128940",
+      "name": "한미약품",
+      "market": "KOSPI",
+      "chg_pct": 6.82,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.83
+    },
+    {
+      "date": "2026-10-30",
+      "code": "158430",
+      "name": "아톤",
+      "market": "KOSPI",
+      "chg_pct": 4.36,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 4.58
+    },
+    {
+      "date": "2026-10-30",
+      "code": "203650",
+      "name": "드림시큐리티",
+      "market": "KOSPI",
+      "chg_pct": 1.79,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.09
+    },
+    {
+      "date": "2026-10-30",
+      "code": "263860",
+      "name": "지니언스",
+      "market": "KOSPI",
+      "chg_pct": 11.0,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.24
+    },
+    {
+      "date": "2026-10-30",
+      "code": "328130",
+      "name": "루닛",
+      "market": "KOSPI",
+      "chg_pct": 4.74,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.19
+    },
+    {
+      "date": "2026-10-30",
+      "code": "356680",
+      "name": "엑스게이트",
+      "market": "KOSPI",
+      "chg_pct": 1.23,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.38
+    },
     {
       "date": "2026-11-02",
       "code": "003160",
@@ -1754,6 +2321,330 @@
       ],
       "rr_viable_1to3": true,
       "pre_entry_rr": 13.74
+    },
+    {
+      "date": "2026-11-30",
+      "code": "000150",
+      "name": "두산",
+      "market": "KOSPI",
+      "chg_pct": 12.87,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 7.13
+    },
+    {
+      "date": "2026-11-30",
+      "code": "000500",
+      "name": "가온전선",
+      "market": "KOSPI",
+      "chg_pct": 16.11,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "BB_EXTREME_SQUEEZE"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.69
+    },
+    {
+      "date": "2026-11-30",
+      "code": "007660",
+      "name": "이수페타시스",
+      "market": "KOSPI",
+      "chg_pct": 10.67,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 2.77
+    },
+    {
+      "date": "2026-11-30",
+      "code": "011070",
+      "name": "LG이노텍",
+      "market": "KOSPI",
+      "chg_pct": 15.06,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 11.23
+    },
+    {
+      "date": "2026-11-30",
+      "code": "014990",
+      "name": "인디에프",
+      "market": "KOSPI",
+      "chg_pct": 29.88,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.8
+    },
+    {
+      "date": "2026-11-30",
+      "code": "025560",
+      "name": "미래산업",
+      "market": "KOSPI",
+      "chg_pct": 21.22,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.3
+    },
+    {
+      "date": "2026-11-30",
+      "code": "033240",
+      "name": "자화전자",
+      "market": "KOSPI",
+      "chg_pct": 15.5,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 5.9
+    },
+    {
+      "date": "2026-11-30",
+      "code": "033340",
+      "name": "좋은사람들",
+      "market": "KOSDAQ",
+      "chg_pct": 29.73,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.63
+    },
+    {
+      "date": "2026-11-30",
+      "code": "036540",
+      "name": "SFA반도체",
+      "market": "KOSPI",
+      "chg_pct": 11.49,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.83
+    },
+    {
+      "date": "2026-11-30",
+      "code": "042510",
+      "name": "라온시큐어",
+      "market": "KOSPI",
+      "chg_pct": 12.08,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.16
+    },
+    {
+      "date": "2026-11-30",
+      "code": "056360",
+      "name": "코위버",
+      "market": "KOSDAQ",
+      "chg_pct": 22.89,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.84
+    },
+    {
+      "date": "2026-11-30",
+      "code": "060720",
+      "name": "KH바텍",
+      "market": "KOSPI",
+      "chg_pct": 17.34,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.06
+    },
+    {
+      "date": "2026-11-30",
+      "code": "062970",
+      "name": "한국첨단소재",
+      "market": "KOSDAQ",
+      "chg_pct": 29.83,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.83
+    },
+    {
+      "date": "2026-11-30",
+      "code": "069540",
+      "name": "빛과전자",
+      "market": "KOSDAQ",
+      "chg_pct": 24.12,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.45
+    },
+    {
+      "date": "2026-11-30",
+      "code": "078600",
+      "name": "대주전자재료",
+      "market": "KOSPI",
+      "chg_pct": 12.18,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.14
+    },
+    {
+      "date": "2026-11-30",
+      "code": "158430",
+      "name": "아톤",
+      "market": "KOSDAQ",
+      "chg_pct": 23.99,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.51
+    },
+    {
+      "date": "2026-11-30",
+      "code": "203650",
+      "name": "드림시큐리티",
+      "market": "KOSDAQ",
+      "chg_pct": 21.56,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.83
+    },
+    {
+      "date": "2026-11-30",
+      "code": "263860",
+      "name": "지니언스",
+      "market": "KOSPI",
+      "chg_pct": 15.75,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.52
+    },
+    {
+      "date": "2026-11-30",
+      "code": "353200",
+      "name": "대덕전자",
+      "market": "KOSPI",
+      "chg_pct": 10.15,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 3.55
+    },
+    {
+      "date": "2026-11-30",
+      "code": "356680",
+      "name": "엑스게이트",
+      "market": "KOSDAQ",
+      "chg_pct": 29.99,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.26
+    },
+    {
+      "date": "2026-11-30",
+      "code": "437730",
+      "name": "삼현",
+      "market": "KOSPI",
+      "chg_pct": 14.21,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.38
+    },
+    {
+      "date": "2026-11-30",
+      "code": "440110",
+      "name": "파두",
+      "market": "KOSPI",
+      "chg_pct": 17.79,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 12.8
+    },
+    {
+      "date": "2026-11-30",
+      "code": "456010",
+      "name": "아이씨티케이",
+      "market": "KOSDAQ",
+      "chg_pct": 29.97,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.16
+    },
+    {
+      "date": "2026-11-30",
+      "code": "475400",
+      "name": "씨메스로보틱스",
+      "market": "KOSDAQ",
+      "chg_pct": 29.98,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.39
     }
   ]
 }

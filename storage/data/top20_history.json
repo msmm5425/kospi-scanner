@@ -1,7 +1,1020 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-27 17:12:43 KST",
+  "updated_at": "2026-11-30 17:29:39 KST",
   "history": [
+    {
+      "date": "2026-10-27",
+      "top20_count": 20,
+      "hit_count": 1,
+      "miss_count": 19,
+      "hit_rate_pct": 5.0,
+      "hits": [
+        {
+          "code": "060720",
+          "name": "KH바텍",
+          "market": "KOSPI",
+          "chg_pct": 7.12,
+          "signal_id": "20261027_060720_C",
+          "signal_date": "2026-10-27",
+          "track": "TRACK_C_TURNAROUND"
+        }
+      ],
+      "misses": [
+        {
+          "code": "190510",
+          "name": "나무가",
+          "market": "KOSPI",
+          "chg_pct": 29.96,
+          "trading_val_uk": 187.8,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (5.2억 < 30억); 당일 상승 탄력 부족 (-3.55% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "053800",
+          "name": "안랩",
+          "market": "KOSPI",
+          "chg_pct": 15.59,
+          "trading_val_uk": 384.9,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.96 > 0.46); 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "007810",
+          "name": "코리아써키트",
+          "market": "KOSPI",
+          "chg_pct": 13.4,
+          "trading_val_uk": 732.7,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (-2.06% < +1.0%); 윗꼬리 과다 (0.50 > 0.46)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "222800",
+          "name": "심텍",
+          "market": "KOSPI",
+          "chg_pct": 9.23,
+          "trading_val_uk": 1253.7,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 음봉/도지 (종가 113,500 <= 시가 115,100); 당일 상승 탄력 부족 (-5.02% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "263860",
+          "name": "지니언스",
+          "market": "KOSPI",
+          "chg_pct": 7.97,
+          "trading_val_uk": 77.4,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 음봉/도지 (종가 20,700 <= 시가 21,200); 윗꼬리 과다 (0.84 > 0.46)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "036540",
+          "name": "SFA반도체",
+          "market": "KOSPI",
+          "chg_pct": 7.26,
+          "trading_val_uk": 236.9,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-1.69% < +1.0%); 종가 기준봉 중심(9,800) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "440110",
+          "name": "파두",
+          "market": "KOSPI",
+          "chg_pct": 7.14,
+          "trading_val_uk": 360.2,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 음봉/도지 (종가 46,950 <= 시가 47,000); 당일 상승 탄력 부족 (-4.28% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "086520",
+          "name": "에코프로",
+          "market": "KOSPI",
+          "chg_pct": 6.74,
+          "trading_val_uk": 570.6,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 음봉/도지 (종가 69,700 <= 시가 71,100); 당일 상승 탄력 부족 (-4.13% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "353200",
+          "name": "대덕전자",
+          "market": "KOSPI",
+          "chg_pct": 6.68,
+          "trading_val_uk": 1397.1,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-2.59% < +1.0%); 종가 기준봉 중심(140,350) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "007660",
+          "name": "이수페타시스",
+          "market": "KOSPI",
+          "chg_pct": 6.59,
+          "trading_val_uk": 396.2,
+          "diagnosis": "D-2 Track A 근접 탈락 [당일 음봉/도지 (종가 87,000 <= 시가 87,700); 당일 상승 탄력 부족 (-3.76% < +1.0%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "000150",
+          "name": "두산",
+          "market": "KOSPI",
+          "chg_pct": 5.66,
+          "trading_val_uk": 741.9,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-4.46% < +1.0%); 상대강도 열위 (RS20 -11.9%, RS60 -2.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "247540",
+          "name": "에코프로비엠",
+          "market": "KOSPI",
+          "chg_pct": 5.58,
+          "trading_val_uk": 447.0,
+          "diagnosis": "D-1 Track A 근접 탈락 [당일 음봉/도지 (종가 89,600 <= 시가 90,800); 당일 상승 탄력 부족 (-3.45% < +1.0%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "158430",
+          "name": "아톤",
+          "market": "KOSPI",
+          "chg_pct": 5.15,
+          "trading_val_uk": 52.7,
+          "diagnosis": "D-2 Track A 근접 탈락 [당일 상승 탄력 부족 (+0.91% < +1.0%); 윗꼬리 과다 (0.73 > 0.46)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "240810",
+          "name": "원익IPS",
+          "market": "KOSPI",
+          "chg_pct": 4.92,
+          "trading_val_uk": 616.3,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-0.93% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +9.1%, 거래량 168%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "036930",
+          "name": "주성엔지니어링",
+          "market": "KOSPI",
+          "chg_pct": 4.3,
+          "trading_val_uk": 3013.2,
+          "diagnosis": "D-2 Track A 근접 탈락 [당일 음봉/도지 (종가 179,900 <= 시가 181,000); 당일 상승 탄력 부족 (-3.64% < +1.0%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "080220",
+          "name": "제주반도체",
+          "market": "KOSPI",
+          "chg_pct": 4.24,
+          "trading_val_uk": 397.5,
+          "diagnosis": "D-2 Track B 근접 탈락 [종가 기준봉 중심(82,950) 이탈 / 조정 중 20MA 이탈; 5MA/추세선 재돌파 미완 / 전일비 거래량 109% < 115%]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "307950",
+          "name": "현대오토에버",
+          "market": "KOSPI",
+          "chg_pct": 4.16,
+          "trading_val_uk": 253.3,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-1.37% < +1.0%); 종가 기준봉 중심(336,250) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "290550",
+          "name": "디케이티",
+          "market": "KOSPI",
+          "chg_pct": 4.07,
+          "trading_val_uk": 62.8,
+          "diagnosis": "D-2 Track A 근접 탈락 [VCP 변동성 수축 미달 (106% > 기준 85%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "042700",
+          "name": "한미반도체",
+          "market": "KOSPI",
+          "chg_pct": 4.02,
+          "trading_val_uk": 1267.2,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 상승 탄력 부족 (-0.10% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +9.3%, 거래량 111%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        }
+      ]
+    },
+    {
+      "date": "2026-10-28",
+      "top20_count": 20,
+      "hit_count": 0,
+      "miss_count": 20,
+      "hit_rate_pct": 0.0,
+      "hits": [],
+      "misses": [
+        {
+          "code": "263860",
+          "name": "지니언스",
+          "market": "KOSPI",
+          "chg_pct": 30.0,
+          "trading_val_uk": 376.4,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.1%, 거래량 66%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "069540",
+          "name": "빛과전자",
+          "market": "KOSPI",
+          "chg_pct": 29.88,
+          "trading_val_uk": 1519.4,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 음봉/도지 (종가 3,380 <= 시가 3,400); 당일 상승 탄력 부족 (-4.65% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "053800",
+          "name": "안랩",
+          "market": "KOSPI",
+          "chg_pct": 19.63,
+          "trading_val_uk": 1366.8,
+          "diagnosis": "D-1 Track A 근접 탈락 [당일 급등 추격 차단 (+15.59% > +12.5%); VCP 변동성 수축 미달 (135% > 기준 85%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "030530",
+          "name": "원익홀딩스",
+          "market": "KOSPI",
+          "chg_pct": 17.89,
+          "trading_val_uk": 1878.2,
+          "diagnosis": "D-2 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +6.8%, 거래량 219%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "456010",
+          "name": "아이씨티케이",
+          "market": "KOSPI",
+          "chg_pct": 16.76,
+          "trading_val_uk": 190.0,
+          "diagnosis": "D-1 Track A 근접 탈락 [윗꼬리 과다 (0.60 > 0.46); 이동평균 정배열/60MA 추세 미충족]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "277810",
+          "name": "레인보우로보틱스",
+          "market": "KOSPI",
+          "chg_pct": 15.08,
+          "trading_val_uk": 627.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.87 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +7.2%, 거래량 97%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "356680",
+          "name": "엑스게이트",
+          "market": "KOSPI",
+          "chg_pct": 12.71,
+          "trading_val_uk": 1137.6,
+          "diagnosis": "D-1 Track B 근접 탈락 [종가 기준봉 중심(17,875) 이탈 / 조정 중 20MA 이탈; 전일비 거래량 39% < 115%]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "058610",
+          "name": "에스피지",
+          "market": "KOSPI",
+          "chg_pct": 10.02,
+          "trading_val_uk": 325.6,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +6.3%, 거래량 48%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "218410",
+          "name": "RFHIC",
+          "market": "KOSPI",
+          "chg_pct": 9.81,
+          "trading_val_uk": 408.6,
+          "diagnosis": "D-2 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.8%, 거래량 45%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "108490",
+          "name": "로보티즈",
+          "market": "KOSPI",
+          "chg_pct": 9.76,
+          "trading_val_uk": 1248.4,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.7%, 거래량 66%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "000500",
+          "name": "가온전선",
+          "market": "KOSPI",
+          "chg_pct": 9.54,
+          "trading_val_uk": 312.4,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 음봉/도지 (종가 230,500 <= 시가 233,000); 윗꼬리 과다 (0.93 > 0.46)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "010170",
+          "name": "대한광통신",
+          "market": "KOSPI",
+          "chg_pct": 9.34,
+          "trading_val_uk": 1931.2,
+          "diagnosis": "D-3 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +4.7%, 거래량 106%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "203650",
+          "name": "드림시큐리티",
+          "market": "KOSPI",
+          "chg_pct": 9.15,
+          "trading_val_uk": 197.4,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 상승 탄력 부족 (-0.88% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +4.6%, 거래량 48%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "222800",
+          "name": "심텍",
+          "market": "KOSPI",
+          "chg_pct": 8.79,
+          "trading_val_uk": 1123.4,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.61 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +6.3%, 거래량 121%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "007660",
+          "name": "이수페타시스",
+          "market": "KOSPI",
+          "chg_pct": 8.76,
+          "trading_val_uk": 559.9,
+          "diagnosis": "D-1 Track A 근접 탈락 [윗꼬리 과다 (0.60 > 0.46); 이동평균 정배열/60MA 추세 미충족]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "080220",
+          "name": "제주반도체",
+          "market": "KOSPI",
+          "chg_pct": 8.76,
+          "trading_val_uk": 652.5,
+          "diagnosis": "D-3 Track B 근접 탈락 [종가 기준봉 중심(82,950) 이탈 / 조정 중 20MA 이탈; 5MA/추세선 재돌파 미완 / 전일비 거래량 109% < 115%]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "178320",
+          "name": "서진시스템",
+          "market": "KOSPI",
+          "chg_pct": 8.17,
+          "trading_val_uk": 389.9,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 상승 탄력 부족 (-2.21% < +1.0%); 종가 기준봉 중심(34,725) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "353200",
+          "name": "대덕전자",
+          "market": "KOSPI",
+          "chg_pct": 8.07,
+          "trading_val_uk": 1612.6,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.75 > 0.46); 종가 기준봉 중심(140,350) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "006800",
+          "name": "미래에셋증권",
+          "market": "KOSPI",
+          "chg_pct": 8.01,
+          "trading_val_uk": 294.8,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 상승 탄력 부족 (-2.01% < +1.0%); 상대강도 열위 (RS20 -2.8%, RS60 -16.8%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "042510",
+          "name": "라온시큐어",
+          "market": "KOSPI",
+          "chg_pct": 7.66,
+          "trading_val_uk": 775.3,
+          "diagnosis": "D-1 Track A 근접 탈락 [VCP 변동성 수축 미달 (118% > 기준 85%); 돌파 거래량 40% < 130% / 15일 피벗 근접 79.7% < 96.0%]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        }
+      ]
+    },
+    {
+      "date": "2026-10-29",
+      "top20_count": 20,
+      "hit_count": 0,
+      "miss_count": 20,
+      "hit_rate_pct": 0.0,
+      "hits": [],
+      "misses": [
+        {
+          "code": "128940",
+          "name": "한미약품",
+          "market": "KOSPI",
+          "chg_pct": 5.14,
+          "trading_val_uk": 628.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.55 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +3.4%, 거래량 86%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "328130",
+          "name": "루닛",
+          "market": "KOSPI",
+          "chg_pct": 4.1,
+          "trading_val_uk": 679.3,
+          "diagnosis": "D-3 Track A 근접 탈락 [당일 급등 추격 차단 (+30.00% > +12.5%); 20일선 이격 과열 (127.3% > 120%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "071050",
+          "name": "한국금융지주",
+          "market": "KOSPI",
+          "chg_pct": 3.9,
+          "trading_val_uk": 286.7,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -2.6%, RS60 -22.2%); 기준봉 조건 미충족 (최근 최대 양봉 +4.6%, 거래량 181%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "033780",
+          "name": "KT&G",
+          "market": "KOSPI",
+          "chg_pct": 2.66,
+          "trading_val_uk": 646.8,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 상승 탄력 부족 (-0.26% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +4.0%, 거래량 183%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "005940",
+          "name": "NH투자증권",
+          "market": "KOSPI",
+          "chg_pct": 2.52,
+          "trading_val_uk": 136.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +4.0%, 거래량 123%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "039490",
+          "name": "키움증권",
+          "market": "KOSPI",
+          "chg_pct": 2.38,
+          "trading_val_uk": 181.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +6.0%, 거래량 142%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "016360",
+          "name": "삼성증권",
+          "market": "KOSPI",
+          "chg_pct": 2.08,
+          "trading_val_uk": 223.8,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +3.5%, 거래량 84%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "024110",
+          "name": "기업은행",
+          "market": "KOSPI",
+          "chg_pct": 1.8,
+          "trading_val_uk": 189.1,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (+0.59% < +1.0%); 윗꼬리 과다 (0.94 > 0.46)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "043260",
+          "name": "성호전자",
+          "market": "KOSPI",
+          "chg_pct": 1.57,
+          "trading_val_uk": 1193.7,
+          "diagnosis": "D-1 Track B 근접 탈락 [종가 기준봉 중심(30,500) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "BB_EXTREME_SQUEEZE"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "003490",
+          "name": "대한항공",
+          "market": "KOSPI",
+          "chg_pct": 1.34,
+          "trading_val_uk": 349.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.60 > 0.46); 상대강도 열위 (RS20 -4.9%, RS60 -0.9%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "080220",
+          "name": "제주반도체",
+          "market": "KOSPI",
+          "chg_pct": 1.15,
+          "trading_val_uk": 1489.8,
+          "diagnosis": "D-1 Track B 근접 탈락 [종가 기준봉 중심(82,950) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "032640",
+          "name": "LG유플러스",
+          "market": "KOSPI",
+          "chg_pct": 1.09,
+          "trading_val_uk": 69.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.97 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +2.9%, 거래량 170%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "086280",
+          "name": "현대글로비스",
+          "market": "KOSPI",
+          "chg_pct": 0.96,
+          "trading_val_uk": 193.6,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.5%, 거래량 148%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "005830",
+          "name": "DB손해보험",
+          "market": "KOSPI",
+          "chg_pct": 0.94,
+          "trading_val_uk": 253.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.50 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +4.2%, 거래량 67%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "218410",
+          "name": "RFHIC",
+          "market": "KOSPI",
+          "chg_pct": 0.58,
+          "trading_val_uk": 266.1,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.8%, 거래량 45%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "006800",
+          "name": "미래에셋증권",
+          "market": "KOSPI",
+          "chg_pct": 0.57,
+          "trading_val_uk": 249.9,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -4.6%, RS60 -20.5%); 기준봉 조건 미충족 (최근 최대 양봉 +4.3%, 거래량 101%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "010170",
+          "name": "대한광통신",
+          "market": "KOSPI",
+          "chg_pct": 0.33,
+          "trading_val_uk": 1633.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +12.2%, 거래량 110%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "030530",
+          "name": "원익홀딩스",
+          "market": "KOSPI",
+          "chg_pct": 0.18,
+          "trading_val_uk": 830.1,
+          "diagnosis": "D-3 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +6.8%, 거래량 219%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "353200",
+          "name": "대덕전자",
+          "market": "KOSPI",
+          "chg_pct": 0.14,
+          "trading_val_uk": 1373.2,
+          "diagnosis": "D-1 Track A 근접 탈락 [이동평균 정배열/60MA 추세 미충족; VCP 변동성 수축 미달 (109% > 기준 85%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "323410",
+          "name": "카카오뱅크",
+          "market": "KOSPI",
+          "chg_pct": 0.0,
+          "trading_val_uk": 130.2,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 음봉/도지 (종가 19,530 <= 시가 19,560); 당일 상승 탄력 부족 (-0.26% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        }
+      ]
+    },
+    {
+      "date": "2026-10-30",
+      "top20_count": 20,
+      "hit_count": 0,
+      "miss_count": 20,
+      "hit_rate_pct": 0.0,
+      "hits": [],
+      "misses": [
+        {
+          "code": "053800",
+          "name": "안랩",
+          "market": "KOSPI",
+          "chg_pct": 17.98,
+          "trading_val_uk": 1542.9,
+          "diagnosis": "D-3 Track A 근접 탈락 [당일 급등 추격 차단 (+15.59% > +12.5%); VCP 변동성 수축 미달 (135% > 기준 85%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "042510",
+          "name": "라온시큐어",
+          "market": "KOSPI",
+          "chg_pct": 16.82,
+          "trading_val_uk": 1601.6,
+          "diagnosis": "D-2 Track B 근접 탈락 [조정 중 기준봉 중심(19,160) 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "263860",
+          "name": "지니언스",
+          "market": "KOSPI",
+          "chg_pct": 11.0,
+          "trading_val_uk": 1110.4,
+          "diagnosis": "D-3 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.1%, 거래량 66%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "128940",
+          "name": "한미약품",
+          "market": "KOSPI",
+          "chg_pct": 6.82,
+          "trading_val_uk": 1026.7,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 음봉/도지 (종가 388,500 <= 시가 390,500); 기준봉 조건 미충족 (최근 최대 양봉 +3.4%, 거래량 86%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "456010",
+          "name": "아이씨티케이",
+          "market": "KOSPI",
+          "chg_pct": 5.71,
+          "trading_val_uk": 188.4,
+          "diagnosis": "D-2 Track A 근접 탈락 [당일 급등 추격 차단 (+16.76% > +12.5%); 이동평균 정배열/60MA 추세 미충족]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "030530",
+          "name": "원익홀딩스",
+          "market": "KOSPI",
+          "chg_pct": 5.17,
+          "trading_val_uk": 1463.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (+0.18% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +6.1%, 거래량 43%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "328130",
+          "name": "루닛",
+          "market": "KOSPI",
+          "chg_pct": 4.74,
+          "trading_val_uk": 641.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 음봉/도지 (종가 14,980 <= 시가 15,450); 윗꼬리 과다 (0.58 > 0.46)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "158430",
+          "name": "아톤",
+          "market": "KOSPI",
+          "chg_pct": 4.36,
+          "trading_val_uk": 115.7,
+          "diagnosis": "D-2 Track B 근접 탈락 [윗꼬리 과다 (0.54 > 0.46); 종가 기준봉 중심(6,575) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "090430",
+          "name": "아모레퍼시픽",
+          "market": "KOSPI",
+          "chg_pct": 3.78,
+          "trading_val_uk": 448.2,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (-0.08% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +5.2%, 거래량 117%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "032640",
+          "name": "LG유플러스",
+          "market": "KOSPI",
+          "chg_pct": 2.08,
+          "trading_val_uk": 167.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +2.9%, 거래량 170%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "323410",
+          "name": "카카오뱅크",
+          "market": "KOSPI",
+          "chg_pct": 2.0,
+          "trading_val_uk": 101.8,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (+0.00% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +2.5%, 거래량 114%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "203650",
+          "name": "드림시큐리티",
+          "market": "KOSPI",
+          "chg_pct": 1.79,
+          "trading_val_uk": 75.9,
+          "diagnosis": "D-2 Track B 근접 탈락 [윗꼬리 과다 (0.49 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +4.6%, 거래량 48%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "033780",
+          "name": "KT&G",
+          "market": "KOSPI",
+          "chg_pct": 1.61,
+          "trading_val_uk": 574.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +4.0%, 거래량 183%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "005830",
+          "name": "DB손해보험",
+          "market": "KOSPI",
+          "chg_pct": 1.48,
+          "trading_val_uk": 345.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 상승 탄력 부족 (+0.94% < +1.0%); 기준봉 조건 미충족 (최근 최대 양봉 +4.2%, 거래량 67%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "356680",
+          "name": "엑스게이트",
+          "market": "KOSPI",
+          "chg_pct": 1.23,
+          "trading_val_uk": 448.1,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 급등 추격 차단 (+12.71% > +12.5%); 기준봉 조건 미충족 (최근 최대 양봉 +3.5%, 거래량 63%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "015760",
+          "name": "한국전력",
+          "market": "KOSPI",
+          "chg_pct": 1.06,
+          "trading_val_uk": 252.8,
+          "diagnosis": "D-2 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +2.3%, 거래량 129%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "BB_EXTREME_SQUEEZE"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "024110",
+          "name": "기업은행",
+          "market": "KOSPI",
+          "chg_pct": 1.04,
+          "trading_val_uk": 136.4,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +1.4%, 거래량 68%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "010140",
+          "name": "삼성중공업",
+          "market": "KOSPI",
+          "chg_pct": 1.02,
+          "trading_val_uk": 833.0,
+          "diagnosis": "D-3 Track B 근접 탈락 [당일 음봉/도지 (종가 16,390 <= 시가 16,410); 당일 상승 탄력 부족 (+0.55% < +1.0%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "028300",
+          "name": "HLB",
+          "market": "KOSPI",
+          "chg_pct": 0.76,
+          "trading_val_uk": 304.3,
+          "diagnosis": "D-2 Track A 근접 탈락 [이동평균 정배열/60MA 추세 미충족; 돌파 거래량 37% < 130% / 15일 피벗 근접 80.2% < 96.0%]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "BB_EXTREME_SQUEEZE"
+          ],
+          "rr_viable_1to3": true
+        },
+        {
+          "code": "003670",
+          "name": "포스코퓨처엠",
+          "market": "KOSPI",
+          "chg_pct": 0.75,
+          "trading_val_uk": 440.2,
+          "diagnosis": "D-2 Track A 근접 탈락 [이동평균 정배열/60MA 추세 미충족; 돌파 거래량 64% < 130% / 15일 피벗 근접 82.0% < 96.0%]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        }
+      ]
+    },
     {
       "date": "2026-11-02",
       "top20_count": 20,
@@ -4465,6 +5478,274 @@
           "chg_pct": 10.94,
           "trading_val_uk": 129.6,
           "diagnosis": "D-3 Track B 근접 탈락 [상대강도 열위 (RS20 -8.1%, RS60 -19.5%); 기준봉 조건 미충족 (최근 최대 양봉 +12.7%, 거래량 131%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        }
+      ]
+    },
+    {
+      "date": "2026-11-30",
+      "top20_count": 20,
+      "hit_count": 0,
+      "miss_count": 20,
+      "hit_rate_pct": 0.0,
+      "hits": [],
+      "misses": [
+        {
+          "code": "356680",
+          "name": "엑스게이트",
+          "market": "KOSDAQ",
+          "chg_pct": 29.99,
+          "trading_val_uk": 2287.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [윗꼬리 과다 (0.50 > 0.46); 기준봉 조건 미충족 (최근 최대 양봉 +10.0%, 거래량 148%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "475400",
+          "name": "씨메스로보틱스",
+          "market": "KOSDAQ",
+          "chg_pct": 29.98,
+          "trading_val_uk": 100.7,
+          "diagnosis": "D-1 Track A 근접 탈락 [거래대금 부족 (19.6억 < 30억); 이동평균 정배열/60MA 추세 미충족]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "456010",
+          "name": "아이씨티케이",
+          "market": "KOSDAQ",
+          "chg_pct": 29.97,
+          "trading_val_uk": 329.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +12.5%, 거래량 161%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "014990",
+          "name": "인디에프",
+          "market": "KOSPI",
+          "chg_pct": 29.88,
+          "trading_val_uk": 56.2,
+          "diagnosis": "D-1 Track A 근접 탈락 [거래대금 부족 (4.2억 < 30억); 상대강도 열위 (RS20 -16.9%, RS60 -3.2%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "062970",
+          "name": "한국첨단소재",
+          "market": "KOSDAQ",
+          "chg_pct": 29.83,
+          "trading_val_uk": 90.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [거래대금 부족 (12.3억 < 30억); 종가 기준봉 중심(2,070) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "033340",
+          "name": "좋은사람들",
+          "market": "KOSDAQ",
+          "chg_pct": 29.73,
+          "trading_val_uk": 57.6,
+          "diagnosis": "D-1 Track A 근접 탈락 [거래대금 부족 (2.9억 < 30억); 상대강도 열위 (RS20 -33.2%, RS60 -7.7%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "382900",
+          "name": "범한퓨얼셀",
+          "market": "KOSDAQ",
+          "chg_pct": 29.46,
+          "trading_val_uk": 145.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [거래대금 부족 (9.1억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +7.0%, 거래량 86%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "069540",
+          "name": "빛과전자",
+          "market": "KOSDAQ",
+          "chg_pct": 24.12,
+          "trading_val_uk": 516.1,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +5.0%, 거래량 53%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "158430",
+          "name": "아톤",
+          "market": "KOSDAQ",
+          "chg_pct": 23.99,
+          "trading_val_uk": 691.9,
+          "diagnosis": "D-3 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +6.1%, 거래량 87%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "056360",
+          "name": "코위버",
+          "market": "KOSDAQ",
+          "chg_pct": 22.89,
+          "trading_val_uk": 30.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [거래대금 부족 (2.3억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +4.9%, 거래량 71%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "203650",
+          "name": "드림시큐리티",
+          "market": "KOSDAQ",
+          "chg_pct": 21.56,
+          "trading_val_uk": 662.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +7.6%, 거래량 87%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "025560",
+          "name": "미래산업",
+          "market": "KOSPI",
+          "chg_pct": 21.22,
+          "trading_val_uk": 98.7,
+          "diagnosis": "D-1 Track B 근접 탈락 [거래대금 부족 (13.3억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +7.6%, 거래량 85%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "000500",
+          "name": "가온전선",
+          "market": "KOSPI",
+          "chg_pct": 16.11,
+          "trading_val_uk": 506.2,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +16.5%, 거래량 131%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "BB_EXTREME_SQUEEZE"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "033240",
+          "name": "자화전자",
+          "market": "KOSPI",
+          "chg_pct": 15.5,
+          "trading_val_uk": 38.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [거래대금 부족 (18.0억 < 30억); 상대강도 열위 (RS20 -8.3%, RS60 -24.3%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "011070",
+          "name": "LG이노텍",
+          "market": "KOSPI",
+          "chg_pct": 15.06,
+          "trading_val_uk": 1424.9,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -1.3%, RS60 -29.2%); 기준봉 조건 미충족 (최근 최대 양봉 +5.6%, 거래량 83%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "317400",
+          "name": "자이에스앤디",
+          "market": "KOSPI",
+          "chg_pct": 13.09,
+          "trading_val_uk": 66.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [당일 급등 추격 차단 (+13.42% > +12.5%); 종가 기준봉 중심(6,655) 이탈 / 조정 중 20MA 이탈]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "000150",
+          "name": "두산",
+          "market": "KOSPI",
+          "chg_pct": 12.87,
+          "trading_val_uk": 1092.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -22.1%, RS60 -27.2%); 기준봉 조건 미충족 (최근 최대 양봉 +8.7%, 거래량 158%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "402340",
+          "name": "SK스퀘어",
+          "market": "KOSPI",
+          "chg_pct": 12.23,
+          "trading_val_uk": 6304.3,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -9.2%, RS60 -5.8%); 기준봉 조건 미충족 (최근 최대 양봉 +5.9%, 거래량 78%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "281820",
+          "name": "케이씨텍",
+          "market": "KOSPI",
+          "chg_pct": 11.58,
+          "trading_val_uk": 295.1,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +17.3%, 거래량 161%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "000660",
+          "name": "SK하이닉스",
+          "market": "KOSPI",
+          "chg_pct": 11.53,
+          "trading_val_uk": 76845.5,
+          "diagnosis": "D-1 Track B 근접 탈락 [상대강도 열위 (RS20 -7.5%, RS60 -5.8%); 기준봉 조건 미충족 (최근 최대 양봉 +5.4%, 거래량 86%)]",
           "nearest_track": "TRACK_B_PULLBACK",
           "feature_tags": [],
           "rr_viable_1to3": false
