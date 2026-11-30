@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-30 08:36:56 KST",
+  "updated_at": "2026-11-30 15:04:31 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -69,7 +69,20 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:02 KST",
+        "closing_price": 7430,
+        "closing_chg_pct": 2.06,
+        "closing_wick": 0.308,
+        "closing_rr": 2.43,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "15:00 종가 리스크 초과 (7.81% > 6.5%)",
+          "추격 상한 초과 (7,430원 > 7,320원)"
+        ]
+      }
     }
   ]
 }
