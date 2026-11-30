@@ -2,8 +2,10 @@ name: KOSPI 15:50 Error Log & TOP20 Analyze
 
 on:
   schedule:
-    # 평일 15:53 KST (UTC 06:53, KIS 장마감 수급 확정 반영 및 :50 혼잡 회피)
+    # 평일 15:53 KST (주력) + 16:23 / 17:07 KST 백업 크론 (GitHub 크론 누락 자동 복구)
     - cron: "53 6 * * 1-5"
+    - cron: "23 7 * * 1-5"
+    - cron: "07 8 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -65,6 +67,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             python main_analyze.py --dry-run --bootstrap-if-empty
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            python main_analyze.py --bootstrap-if-empty --skip-if-done-today
           else
             python main_analyze.py --bootstrap-if-empty
           fi

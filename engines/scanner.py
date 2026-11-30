@@ -751,9 +751,9 @@ def run_loop_mode(
             f"matched={res['stats']['matched_count']} new={new_cnt} ({res['elapsed_sec']}s)"
         )
 
-        # 매일 15:00~15:18 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행
+        # 매일 15:00~15:24 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행
         brief_sent_now = False
-        if now_kst.hour == 15 and 0 <= now_kst.minute < 18:
+        if now_kst.hour == 15 and 0 <= now_kst.minute < 25:
             from engines.closing_picker import build_and_send_closing_briefing
 
             brief = build_and_send_closing_briefing(

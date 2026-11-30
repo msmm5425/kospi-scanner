@@ -158,10 +158,10 @@ class Settings:
     cooldown_trading_days: int = 5
     error_tracking_max_days: int = 10
     top20_lookback_trading_days: int = 7
-    scan_schedule_kst: tuple[str, ...] = ("07:47-12:22", "12:13-16:47", "16:37-21:05")
+    scan_schedule_kst: tuple[str, ...] = ("07:38-11:15", "11:10-14:45", "14:40-18:10", "18:05-21:05")
     loop_interval_sec: int = 120
     premarket_max_gap_over_ceiling_pct: float = 1.5
-    analyze_time_kst: str = "15:50"
+    analyze_time_kst: str = "15:53"
     weekly_report_time_kst: str = "금 16:30"
 
 

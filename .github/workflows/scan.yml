@@ -2,13 +2,23 @@ name: KOSPI 08:00-21:00 Continuous Swing Scan
 
 on:
   schedule:
-    # 평일(KST 월~금) 08:00~21:00 무중단 3교대 릴레이 (비혼잡 분 오프셋 + 교대 10~13분 전 선행 기동)
-    # 1교대: 07:47 KST (전일 22:47 UTC, 일~목 = 0-4) -> 12:22 KST 인계
-    - cron: "47 22 * * 0-4"
-    # 2교대: 12:13 KST (03:13 UTC, 월~금 = 1-5) -> 16:47 KST 인계
-    - cron: "13 3 * * 1-5"
-    # 3교대: 16:37 KST (07:37 UTC, 월~금 = 1-5) -> 21:05 KST 종료
-    - cron: "37 7 * * 1-5"
+    # 평일(KST 월~금) 07:38~21:05 4교대 무중단 릴레이 + 교대별 다중 백업 크론(GitHub 크론 지연·누락 자동 복구)
+    # 1교대 (07:38~11:15 KST)
+    - cron: "38 22 * * 0-4"
+    - cron: "17 23 * * 0-4"
+    - cron: "53 0 * * 1-5"
+    # 2교대 (11:10~14:45 KST)
+    - cron: "11 2 * * 1-5"
+    - cron: "47 2 * * 1-5"
+    - cron: "31 3 * * 1-5"
+    - cron: "23 4 * * 1-5"
+    # 3교대 (14:40~18:10 KST, 15:00 종가 브리핑 포함)
+    - cron: "41 5 * * 1-5"
+    - cron: "17 6 * * 1-5"
+    - cron: "21 7 * * 1-5"
+    # 4교대 (18:05~21:05 KST)
+    - cron: "07 9 * * 1-5"
+    - cron: "43 9 * * 1-5"
   workflow_dispatch:
     inputs:
       mode:
@@ -27,15 +37,110 @@ on:
 
 permissions:
   contents: write
-
-concurrency:
-  group: kospi-scanner-loop
-  cancel-in-progress: false
+  actions: read
 
 jobs:
-  scan:
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 5
+    outputs:
+      should_run: ${{ steps.decide.outputs.should_run }}
+      shift_end: ${{ steps.decide.outputs.shift_end }}
+      max_minutes: ${{ steps.decide.outputs.max_minutes }}
+      min_ttl_hours: ${{ steps.decide.outputs.min_ttl_hours }}
+    steps:
+      - name: Decide shift window and skip redundant backup crons
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          KST = timezone(timedelta(hours=9))
+          now_kst = datetime.now(timezone.utc).astimezone(KST)
+          event_name = os.environ.get("EVENT_NAME", "")
+          run_id = str(os.environ.get("RUN_ID", ""))
+          repo = os.environ.get("REPO", "")
+          gh_token = os.environ.get("GH_TOKEN", "")
+          out_path = os.environ["GITHUB_OUTPUT"]
+
+          def emit(**kw):
+              with open(out_path, "a", encoding="utf-8") as f:
+                  for k, v in kw.items():
+                      f.write(f"{k}={v}\n")
+
+          def shift_for(dt_kst):
+              hm = dt_kst.hour * 60 + dt_kst.minute
+              if hm < 11 * 60 + 10:
+                  return 1, "11:15", "230", "14.5"
+              if hm < 14 * 60 + 40:
+                  return 2, "14:45", "230", "11.0"
+              if hm < 18 * 60 + 5:
+                  return 3, "18:10", "230", "7.0"
+              return 4, "21:05", "200", "3.5"
+
+          if event_name == "workflow_dispatch":
+              emit(should_run="true", shift_end="21:05", max_minutes="280", min_ttl_hours="0.5")
+              raise SystemExit(0)
+
+          hm_now = now_kst.hour * 60 + now_kst.minute
+          if now_kst.weekday() >= 5 or hm_now >= 21 * 60 + 2 or hm_now < 7 * 60:
+              print(f"Skip outside weekday scan window: {now_kst.isoformat()}")
+              emit(should_run="false", shift_end="21:05", max_minutes="10", min_ttl_hours="3.5")
+              raise SystemExit(0)
+
+          curr_shift, shift_end, max_min, min_ttl = shift_for(now_kst)
+          should_run = "true"
+          try:
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/actions/workflows/scan.yml/runs?per_page=10",
+                  headers={
+                      "Authorization": f"Bearer {gh_token}",
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "scan-gate",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=10) as resp:
+                  runs = json.loads(resp.read().decode("utf-8")).get("workflow_runs") or []
+              for r in runs:
+                  if str(r.get("id")) == run_id:
+                      continue
+                  if r.get("status") not in {"in_progress", "queued"}:
+                      continue
+                  if r.get("event") == "workflow_dispatch":
+                      continue
+                  ts_str = r.get("run_started_at") or r.get("created_at") or ""
+                  started_utc = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+                  started_kst = started_utc.astimezone(KST)
+                  r_shift, _, _, _ = shift_for(started_kst)
+                  if r.get("status") == "queued" or (started_kst.date() == now_kst.date() and r_shift == curr_shift):
+                      print(
+                          f"Skip duplicate backup trigger: run {r.get('id')} "
+                          f"({r.get('status')}, shift={r_shift}) already covers shift {curr_shift}"
+                      )
+                      should_run = "false"
+                      break
+          except Exception as exc:
+              print(f"Gate API check warning (fail-open): {exc}")
+
+          emit(should_run=should_run, shift_end=shift_end, max_minutes=max_min, min_ttl_hours=min_ttl)
+          PY
+
+  scan:
+    needs: gate
+    if: needs.gate.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 250
+    concurrency:
+      group: kospi-scanner-loop
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,8 +168,10 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.mode }}" != "loop_live" ]; then
             python main_token.py --min-ttl-hours 0.5 --github-output
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python main_token.py --min-ttl-hours 6.0 --github-output
           else
-            python main_token.py --min-ttl-hours 13.5 --skip-weekends --github-output
+            python main_token.py --min-ttl-hours "${{ needs.gate.outputs.min_ttl_hours }}" --skip-weekends --github-output
           fi
       - name: Save KIS access token cache
         if: steps.kis_token.outputs.needs_save == 'true' && steps.kis_token.outputs.cache_key != ''
@@ -99,14 +206,7 @@ jobs:
               python main_scan.py
             fi
           else
-            if [ "${{ github.event.schedule }}" = "47 22 * * 0-4" ]; then
-              SHIFT_END="12:22"
-            elif [ "${{ github.event.schedule }}" = "13 3 * * 1-5" ]; then
-              SHIFT_END="16:47"
-            else
-              SHIFT_END="21:05"
-            fi
-            python main_scan.py --loop --interval-sec 120 --max-minutes 280 --end-kst "$SHIFT_END" --git-sync
+            python main_scan.py --loop --interval-sec 120 --max-minutes "${{ needs.gate.outputs.max_minutes }}" --end-kst "${{ needs.gate.outputs.shift_end }}" --git-sync
           fi
       - name: Final state sync commit
         if: github.event_name != 'workflow_dispatch' || github.event.inputs.mode != 'chart_check_summary'
@@ -115,7 +215,8 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): final scan state sync [skip ci]"
             for i in 1 2 3; do
-              git pull --rebase origin main && git push origin HEAD:main && break
+              git pull --rebase --autostash origin main && git push origin HEAD:main && break
+              git rebase --abort || true
               sleep 3
             done
           fi

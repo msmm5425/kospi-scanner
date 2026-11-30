@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-notify", action="store_true", help="텔레그램 발송 생략")
     parser.add_argument("--force", action="store_true", help="공휴일/비개장일 가드 무시 강제 실행")
     parser.add_argument("--bootstrap-if-empty", action="store_true", help="누적 표본이 0건일 때 최근 20일 자동 부트스트랩")
+    parser.add_argument("--skip-if-done-today", action="store_true", help="금일 분석·자동학습이 이미 완료된 경우 중복 실행 스킵")
     parser.add_argument("--verbose", action="store_true", help="상세 로그 출력")
     args = parser.parse_args(argv)
 
@@ -44,11 +45,22 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _run_main(args: argparse.Namespace) -> int:
+    # 백업 크론 중복 실행 시 금일 완료 이력이 이미 저장되어 있으면 API 호출·중복 알림 없이 즉시 스킵
+    today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
+    if args.skip_if_done_today and args.date is None and not args.force and not args.dry_run:
+        lp_now = default_repo.load_learning_profile()
+        top20_hist = default_repo.load_top20_doc().get("history") or []
+        done_today = any(h.get("date") == today_kst for h in top20_hist) and any(
+            d.get("date") == today_kst for d in (lp_now.get("daily_history") or [])
+        )
+        if done_today:
+            print(f"[ANALYZE 스킵] {today_kst} 장마감 분석·자동학습이 이미 완료되었습니다.")
+            return 0
+
     provider = create_provider(provider_name=args.provider, as_of_date=args.date)
     notifier = TelegramNotifier(dry_run=args.dry_run or settings.dry_run)
 
     # 평일 한국 공휴일 등 KRX 비개장일 중복 분석·알림 방지
-    today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
     if args.date is None and not args.force:
         idx_df = provider.get_index_ohlcv(bars=5)
         latest_idx_date = str(idx_df["date"].iloc[-1]) if not idx_df.empty else ""

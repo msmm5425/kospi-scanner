@@ -2,8 +2,9 @@ name: KOSPI Friday Weekly Report
 
 on:
   schedule:
-    # 금요일 16:27 KST (UTC 07:27, 정시 :30 혼잡 회피)
+    # 금요일 16:27 KST (UTC 07:27) + 백업 17:13 KST (UTC 08:13)
     - cron: "27 7 * * 5"
+    - cron: "13 8 * * 5"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -11,12 +12,17 @@ on:
         required: false
         default: "false"
 
+permissions:
+  contents: write
+
 jobs:
   weekly:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -29,6 +35,22 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             python main_weekly.py --dry-run
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            python main_weekly.py --skip-if-sent-today
           else
             python main_weekly.py
+          fi
+      - name: Commit weekly report state
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add storage/data/learning_profile.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(data): mark weekly report sent [skip ci]"
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main && git push origin HEAD:main && break
+              git rebase --abort || true
+              sleep 3
+            done
           fi

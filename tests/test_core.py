@@ -1717,3 +1717,87 @@ def test_track_c_stop_track_b_msg_kis_ohlcv_fallback_and_monday_bootstrap(tmp_pa
         ma_mod.update_error_logs = orig_err
         ma_mod.analyze_top20 = orig_top
         ma_mod.run_auto_learning = orig_learn
+
+
+def test_backup_cron_idempotency_and_closing_briefing_isolation(tmp_path) -> None:
+    """백업 크론 중복 실행 시 스킵(--skip-if-done-today / --skip-if-sent-today) 및 종가 브리핑 오류 격리를 검증한다."""
+    import main_analyze as ma_mod
+    import main_weekly as mw_mod
+    from engines.closing_picker import build_and_send_closing_briefing
+
+    today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
+
+    # 1. main_analyze --skip-if-done-today: 오늘 분석·학습 완료 이력 존재 시 create_provider 호출 없이 스킵
+    store_a = StorageRepo(data_dir=tmp_path / "ana")
+    store_a.upsert_top20_day({"date": today_kst, "top20_count": 20, "hit_count": 1, "miss_count": 19, "hit_rate_pct": 5.0, "hits": [], "misses": []})
+    lp_a = store_a.load_learning_profile()
+    lp_a["daily_history"] = [{"date": today_kst, "effective_completed": 10}]
+    store_a.save_learning_profile(lp_a)
+
+    orig_a_repo = ma_mod.default_repo
+    orig_a_create = ma_mod.create_provider
+    called = {"provider": 0}
+    try:
+        ma_mod.default_repo = store_a
+        ma_mod.create_provider = lambda **_kw: called.__setitem__("provider", called["provider"] + 1)
+        rc_a = ma_mod.main(["--bootstrap-if-empty", "--skip-if-done-today"])
+        assert rc_a == 0
+        assert called["provider"] == 0
+    finally:
+        ma_mod.default_repo = orig_a_repo
+        ma_mod.create_provider = orig_a_create
+
+    # 2. main_weekly --skip-if-sent-today: 당일 이미 발송된 경우 중복 리포트/전송 생략
+    store_w = StorageRepo(data_dir=tmp_path / "wk")
+    lp_w = store_w.load_learning_profile()
+    lp_w["last_weekly_report_date"] = today_kst
+    store_w.save_learning_profile(lp_w)
+    orig_w_repo = mw_mod.default_repo
+    orig_w_build = mw_mod.build_weekly_report
+    wk_called = {"build": 0}
+    try:
+        mw_mod.default_repo = store_w
+        mw_mod.build_weekly_report = lambda **_kw: wk_called.__setitem__("build", wk_called["build"] + 1) or {}
+        rc_w = mw_mod.main(["--skip-if-sent-today"])
+        assert rc_w == 0
+        assert wk_called["build"] == 0
+    finally:
+        mw_mod.default_repo = orig_w_repo
+        mw_mod.build_weekly_report = orig_w_build
+
+    # 3. build_and_send_closing_briefing: 1종목 예외가 전체 브리핑을 중단시키지 않음
+    dates = _trading_dates(160, end="2026-11-27")
+    df_a = _make_track_a_vcp_df(dates)
+    sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4, "intraday_pending": False}
+    store_c = StorageRepo(data_dir=tmp_path / "close")
+    for code, name in (("000001", "실패종목"), ("100010", "정상종목")):
+        store_c.upsert_signal({
+            "signal_id": f"20261127_{code}_A",
+            "signal_date": "2026-11-27",
+            "origin": "LIVE",
+            "market": "KOSPI",
+            "code": code,
+            "name": name,
+            "track": "TRACK_A_VCP",
+            "entry_price": int(round(float(df_a["close"].iloc[-1]))),
+            "max_entry_price": int(round(float(df_a["close"].iloc[-1]) * 1.02)),
+            "rr_geometry": {"invalidation_ref_price": int(round(float(df_a["close"].iloc[-1]) * 0.95)), "risk_pct": 5.0, "nearest_resistance_price": None, "clear_upside_pct": 25.0, "projected_rr": 5.0, "is_blue_sky": True},
+            "snapshot": {"marcap_uk": 5000.0},
+            "tracking": {"status": "ACTIVE"},
+        })
+    prov_c = MockProvider(
+        universe=[{"code": "100010", "name": "정상종목", "marcap": 5e11, "trading_val": float(df_a["amount"].iloc[-1]), "price": float(df_a["close"].iloc[-1]), "chg_pct": 4.2}],
+        ohlcv_map={"100010": df_a},
+        supply_map={"100010": sup_good},
+        index_df=_make_index_df(dates, weak=False),
+    )
+    orig_safe = prov_c.get_safety_status
+    prov_c.get_safety_status = lambda code: (_ for _ in ()).throw(RuntimeError("500")) if code == "000001" else orig_safe(code)  # type: ignore[method-assign]
+    brief = build_and_send_closing_briefing(
+        provider=prov_c,
+        storage=store_c,
+        now_kst=datetime(2026, 11, 27, 15, 5, tzinfo=KST),
+        send_notifications=False,
+    )
+    assert brief["already_sent"] is False
+    assert (len(brief["qualified"]) + len(brief["invalidated"])) == 1

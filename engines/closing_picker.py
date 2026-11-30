@@ -184,7 +184,11 @@ def build_and_send_closing_briefing(
     for sig in today_signals:
         sig_mkt = str(sig.get("market") or (sig.get("snapshot") or {}).get("market") or "KOSPI").upper()
         mkt_idx = index_by_market.get(sig_mkt, index_df)
-        audit = _closing_audit_single(sig, provider, mkt_idx, adaptive, eff_now, market=sig_mkt)
+        try:
+            audit = _closing_audit_single(sig, provider, mkt_idx, adaptive, eff_now, market=sig_mkt)
+        except Exception as e:
+            logger.warning("종가 브리핑 개별 검증 실패 [%s(%s)] -> 스킵: %s", sig.get("name"), sig.get("code"), e)
+            continue
         if not dry_run:
             updated = dict(sig)
             updated["closing_audit"] = {
