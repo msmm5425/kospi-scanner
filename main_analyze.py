@@ -36,6 +36,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     _configure_logging(args.verbose)
+    try:
+        return _run_main(args)
+    except Exception:
+        logging.getLogger(__name__).exception("장마감 분석/자동학습 워크플로 치명적 예외 발생")
+        raise
+
+
+def _run_main(args: argparse.Namespace) -> int:
     provider = create_provider(provider_name=args.provider, as_of_date=args.date)
     notifier = TelegramNotifier(dry_run=args.dry_run or settings.dry_run)
 
@@ -48,13 +56,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[ANALYZE 스킵] 오늘은 KRX 휴장일/비개장일입니다 (오늘={today_kst}, 최근 거래일={latest_idx_date}).")
             return 0
 
-    has_bootstrapped = bool(default_repo.get_signals()) or bool(default_repo.load_top20_doc().get("history"))
+    existing_signals = default_repo.get_signals()
+    has_bootstrapped = any(
+        str(s.get("origin") or "").upper() == "BOOTSTRAP"
+        or (s.get("tracking") or {}).get("status") == "COMPLETED"
+        for s in existing_signals
+    )
     if args.bootstrap_if_empty and not has_bootstrapped:
         boot_res = run_bootstrap_learning(
             provider=provider,
             storage=default_repo,
-            lookback_days=20,
-            max_stocks=80,
+            lookback_days=25,
+            max_stocks=100,
             dry_run=args.dry_run,
         )
         print(

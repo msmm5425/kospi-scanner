@@ -248,11 +248,15 @@ def analyze_top20(
             continue
 
         mkt_idx_df = index_by_market.get(mkt, index_df)
-        df_full = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
-        diag = _diagnose_why_missed(code, df_full, mkt_idx_df, marcap_krw, provider, market=mkt)
-        d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
-        supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
-        feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)
+        try:
+            df_full = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
+            diag = _diagnose_why_missed(code, df_full, mkt_idx_df, marcap_krw, provider, market=mkt)
+            d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
+            supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
+            feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)
+        except Exception as e:
+            logger.warning("TOP20 역추적 실패 [%s(%s)] -> 스킵: %s", name, code, e)
+            continue
 
         miss_rec = {
             "code": code,

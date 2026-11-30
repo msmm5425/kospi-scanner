@@ -1588,3 +1588,132 @@ def test_kis_reconnect_empty_date_and_scanner_error_isolation(tmp_path) -> None:
         assert "점검 중 예외 종목" in err_summary
     finally:
         kis_mod.time.sleep = orig_sleep
+
+
+def test_track_c_stop_track_b_msg_kis_ohlcv_fallback_and_monday_bootstrap(tmp_path) -> None:
+    """Track C 스윙 손절 보정, Track B 문구, KIS 500 Naver 폴백 및 월요일 자동학습 부트스트랩을 검증한다."""
+    from types import SimpleNamespace
+    import main_analyze as ma_mod
+    from engines.bootstrap_learner import run_bootstrap_learning
+    from providers.kis_provider import KISProvider
+    from strategies.track_b_pullback import evaluate_track_b
+    from strategies.track_c_turnaround import evaluate_track_c
+
+    dates = _trading_dates(160, end="2026-11-27")
+    sup_2d = {"frgn_today": 10_000, "orgn_today": 5_000, "frgn_3d": 20_000, "orgn_3d": 10_000, "total_5d": 35_000, "pos_days_5d": 3, "intraday_pending": False}
+
+    # 1. Track C: 10일 박스 최저가가 -15% 이상 깊어도 당일 60MA 돌파 스윙봉이면 손절선을 7.5% 이내로 타이트 정렬
+    df_c = _make_track_c_turnaround_df(dates)
+    vma_c = float(compute_indicators(df_c).iloc[-1]["vol_ma20_prev"])
+    df_c.loc[df_c.index[-1], "volume"] = round(vma_c * 1.45)
+    df_c.loc[df_c.index[-1], "amount"] = float(df_c.loc[df_c.index[-1], "close"]) * float(df_c.loc[df_c.index[-1], "volume"])
+    df_c.loc[len(df_c) - 8, "low"] = 23_000.0  # box_low_10d ~ -21.8% 아래
+    res_c = evaluate_track_c(compute_indicators(df_c), sup_2d)
+    assert res_c["passed"] is True, res_c["failed_reasons"]
+    close_c = float(df_c.iloc[-1]["close"])
+    assert ((close_c - float(res_c["invalidation_raw"])) / close_c * 100.0) <= 7.5
+
+    # 2. Track B: 조정 중 기준봉 중심 이탈 후 종가 회복 시 '조정 중 기준봉 중심(...) 이탈' 표기 확인
+    df_b = _make_track_b_pullback_df(dates)
+    anchor_i = len(df_b) - 6
+    anchor_mid = (float(df_b.loc[anchor_i, "open"]) + float(df_b.loc[anchor_i, "close"])) / 2.0
+    dip_idx = len(df_b) - 3
+    dip_c = round_to_tick(anchor_mid * 0.90)
+    df_b.loc[dip_idx, ["open", "high", "low", "close"]] = [dip_c, dip_c, dip_c, dip_c]
+    res_b = evaluate_track_b(compute_indicators(df_b), sup_2d)
+    assert res_b["passed"] is False
+    assert any("조정 중 기준봉 중심" in r for r in res_b["failed_reasons"]), res_b["failed_reasons"]
+
+    # 3. KISProvider.get_daily_ohlcv 500 예외 시 Naver fchart 자동 폴백
+    kis = KISProvider(as_of_date="2026-11-27")
+    kis.app_key = "KEY"
+    kis.app_secret = "SEC"
+    kis._request_get = lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("HTTP 500"))  # type: ignore[method-assign]
+    xml_body = """<?xml version="1.0" encoding="EUC-KR"?>
+    <protocol><chartdata symbol="002310">
+      <item data="20261126|10000|10300|9900|10200|50000" />
+      <item data="20261127|10200|10500|10100|10400|60000" />
+    </chartdata></protocol>"""
+    kis._session = SimpleNamespace(
+        get=lambda *_a, **_kw: SimpleNamespace(status_code=200, content=xml_body.encode("euc-kr"))
+    )
+    fb_ohlcv = kis.get_daily_ohlcv("002310", bars=5)
+    assert len(fb_ohlcv) == 2
+    assert float(fb_ohlcv.iloc[-1]["close"]) == 10400.0
+
+    # 4. update_error_logs / analyze_top20 개별 종목 오류 격리 및 top20_history 보존 부트스트랩 검증
+    store = StorageRepo(data_dir=tmp_path)
+    store.upsert_top20_day({"date": dates[-1], "top20_count": 20, "hit_count": 3, "miss_count": 17, "hit_rate_pct": 15.0, "hits": [{"code": "PRESERVED"}], "misses": []})
+    store.upsert_signal({
+        "signal_id": "20261120_000001_A",
+        "signal_date": dates[-5],
+        "code": "000001",
+        "name": "오류시그널",
+        "market": "KOSPI",
+        "track": "TRACK_A_VCP",
+        "entry_price": 10000,
+        "rr_geometry": {"invalidation_ref_price": 9500, "risk_pct": 5.0},
+        "tracking": {"status": "ACTIVE"},
+    })
+    df_a = _make_track_a_vcp_df(dates)
+    prov = MockProvider(
+        universe=[{"code": "100010", "name": "알파테스트", "marcap": 600_000_000_000, "trading_val": float(df_a.iloc[-1]["amount"]), "price": float(df_a.iloc[-1]["close"]), "chg_pct": 4.2}],
+        ohlcv_map={"100010": df_a},
+        supply_map={"100010": sup_2d},
+        index_df=_make_index_df(dates, weak=False),
+        top_gainers=[
+            {"code": "000001", "name": "실패TOP", "market": "KOSPI", "chg_pct": 12.0, "trading_val": 5e9, "marcap": 5e11},
+            {"code": "100010", "name": "알파테스트", "market": "KOSPI", "chg_pct": 4.2, "trading_val": float(df_a.iloc[-1]["amount"]), "marcap": 6e11},
+        ],
+    )
+    orig_daily = prov.get_daily_ohlcv
+
+    def _flaky_daily(code: str, bars: int = 150, end_date: str | None = None):
+        if str(code).zfill(6) == "000001":
+            raise RuntimeError("broken 500 ticker")
+        return orig_daily(code, bars=bars, end_date=end_date)
+
+    prov.get_daily_ohlcv = _flaky_daily  # type: ignore[method-assign]
+    err_out = update_error_logs(provider=prov, storage=store, as_of_date=dates[-1])
+    assert err_out["updated"] == 0  # 예외 종목 스킵 후 정상 종료
+    top_out = analyze_top20(provider=prov, storage=store, as_of_date=dates[-1])
+    assert top_out["summary"]["date"] == dates[-1]
+    assert len(top_out["summary"]["misses"]) == 1  # 실패TOP 스킵, 알파테스트 정상 처리
+
+    # existing_top20_dates 보존 검증
+    preserved_date = dates[-2]
+    store.upsert_top20_day({"date": preserved_date, "top20_count": 20, "hit_count": 9, "miss_count": 11, "hit_rate_pct": 45.0, "hits": [{"code": "KEEPME"}], "misses": []})
+    run_bootstrap_learning(provider=prov, storage=store, lookback_days=10, max_stocks=10)
+    kept_day = next(d for d in store.load_top20_doc()["history"] if d["date"] == preserved_date)
+    assert kept_day["hits"][0]["code"] == "KEEPME"
+
+    # main_analyze --bootstrap-if-empty: top20_history가 있어도 BOOTSTRAP/COMPLETED 시그널이 0건이면 자동 부트스트랩 실행
+    store2 = StorageRepo(data_dir=tmp_path / "ma")
+    store2.upsert_top20_day({"date": dates[-1], "top20_count": 1, "hit_count": 0, "miss_count": 1, "hit_rate_pct": 0.0, "hits": [], "misses": []})
+    boot_called = {"n": 0}
+    orig_repo = ma_mod.default_repo
+    orig_create = ma_mod.create_provider
+    orig_boot = ma_mod.run_bootstrap_learning
+    orig_err = ma_mod.update_error_logs
+    orig_top = ma_mod.analyze_top20
+    orig_learn = ma_mod.run_auto_learning
+    try:
+        ma_mod.default_repo = store2
+        ma_mod.create_provider = lambda **_kw: prov
+        def _fake_boot(**_kw):
+            boot_called["n"] += 1
+            return {"signals_created": 2, "error_completed": 1}
+        ma_mod.run_bootstrap_learning = _fake_boot
+        ma_mod.update_error_logs = lambda **_kw: {"updated": 0, "completed": 0, "details": []}
+        ma_mod.analyze_top20 = lambda **_kw: {"summary": {"date": dates[-1], "hit_count": 0, "top20_count": 0, "hit_rate_pct": 0.0, "hits": [], "misses": []}, "pattern_entries_added": 0}
+        ma_mod.run_auto_learning = lambda **_kw: {"sample_counts": {"effective_completed": 1}, "phase4_policy": {"phase4_active": False}}
+        rc = ma_mod.main(["--bootstrap-if-empty", "--no-notify", "--force"])
+        assert rc == 0
+        assert boot_called["n"] == 1
+    finally:
+        ma_mod.default_repo = orig_repo
+        ma_mod.create_provider = orig_create
+        ma_mod.run_bootstrap_learning = orig_boot
+        ma_mod.update_error_logs = orig_err
+        ma_mod.analyze_top20 = orig_top
+        ma_mod.run_auto_learning = orig_learn

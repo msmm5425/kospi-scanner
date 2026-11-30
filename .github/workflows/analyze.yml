@@ -2,8 +2,8 @@ name: KOSPI 15:50 Error Log & TOP20 Analyze
 
 on:
   schedule:
-    # 평일 15:47 KST (UTC 06:47, 정시 :50 혼잡 회피)
-    - cron: "47 6 * * 1-5"
+    # 평일 15:53 KST (UTC 06:53, KIS 장마감 수급 확정 반영 및 :50 혼잡 회피)
+    - cron: "53 6 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -21,9 +21,11 @@ concurrency:
 jobs:
   analyze:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -68,6 +70,12 @@ jobs:
           fi
       - name: Commit daily analysis logs
         if: github.event.inputs.dry_run != 'true'
+        env:
+          DATA_PROVIDER: ${{ vars.DATA_PROVIDER }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          KIS_API_BASE_URL: ${{ vars.KIS_API_BASE_URL || 'https://openapi.koreainvestment.com:9443' }}
+          KIS_TOKEN_CACHE_PATH: ${{ runner.temp }}/kospi_token_cache/kis_token.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -75,7 +83,18 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): daily error log, top20, and auto-learning [skip ci]"
             for i in 1 2 3; do
-              git pull --rebase origin main && git push origin HEAD:main && break
+              if git pull --rebase origin main && git push origin HEAD:main; then
+                break
+              fi
+              git rebase --abort || true
+              git fetch origin main
+              git reset --hard origin/main
+              python main_analyze.py --bootstrap-if-empty --no-notify
+              git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
+              if git diff --cached --quiet; then
+                break
+              fi
+              git commit -m "chore(data): daily error log, top20, and auto-learning [skip ci]"
               sleep 3
             done
           fi

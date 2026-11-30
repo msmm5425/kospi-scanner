@@ -20,6 +20,7 @@ from config.settings import KST, settings
 from .base import MarketDataProvider, is_eligible_common_stock
 from .naver_fallback import (
     fetch_kind_sector_map,
+    fetch_naver_fchart_ohlcv,
     fetch_naver_index_ohlcv,
     fetch_naver_investor_supply,
     fetch_naver_kospi_universe,
@@ -412,7 +413,9 @@ class KISProvider(MarketDataProvider):
                     with self._lock:
                         self._min_interval_sec = min(0.28, self._min_interval_sec + 0.03)
                         self._last_req_ts = max(self._last_req_ts, time.time() + 0.35)
-                time.sleep(0.65 * (attempt + 1))
+                else:
+                    self._reset_thread_session()
+                time.sleep(0.45 * (attempt + 1))
                 continue
             resp.raise_for_status()
         raise RuntimeError(f"KIS API 요청 실패 ({path}, {tr_id}): {last_exc or 'max retries exceeded'}")
@@ -562,36 +565,47 @@ class KISProvider(MarketDataProvider):
         cursor_end = end_dt
         prev_oldest = ""
         # KIS inquire-daily-itemchartprice는 1회 최대 100건 반환 -> 분할 역추적
-        for _ in range(4):
-            cursor_start = cursor_end - timedelta(days=195)
-            payload = self._request_get(
-                "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice",
-                "FHKST03010100",
-                {
-                    "FID_COND_MRKT_DIV_CODE": "J",
-                    "FID_INPUT_ISCD": norm_code,
-                    "FID_INPUT_DATE_1": cursor_start.strftime("%Y%m%d"),
-                    "FID_INPUT_DATE_2": cursor_end.strftime("%Y%m%d"),
-                    "FID_PERIOD_DIV_CODE": "D",
-                    "FID_ORG_ADJ_PRC": "0",  # 수정주가
-                },
+        try:
+            for _ in range(4):
+                cursor_start = cursor_end - timedelta(days=195)
+                payload = self._request_get(
+                    "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice",
+                    "FHKST03010100",
+                    {
+                        "FID_COND_MRKT_DIV_CODE": "J",
+                        "FID_INPUT_ISCD": norm_code,
+                        "FID_INPUT_DATE_1": cursor_start.strftime("%Y%m%d"),
+                        "FID_INPUT_DATE_2": cursor_end.strftime("%Y%m%d"),
+                        "FID_PERIOD_DIV_CODE": "D",
+                        "FID_ORG_ADJ_PRC": "0",  # 수정주가
+                    },
+                )
+                chunk = payload.get("output2") or []
+                if not chunk:
+                    break
+                all_rows.extend(chunk)
+                oldest = min(
+                    (
+                        str(r.get("stck_bsop_date") or "").strip()
+                        for r in chunk
+                        if str(r.get("stck_bsop_date") or "").strip()
+                    ),
+                    default="",
+                )
+                if not oldest or oldest == prev_oldest or len(oldest) != 8 or not oldest.isdigit() or len(all_rows) >= bars:
+                    break
+                prev_oldest = oldest
+                cursor_end = datetime.strptime(oldest, "%Y%m%d").date() - timedelta(days=1)
+        except Exception as e:
+            logger.warning("KIS %s 일봉(FHKST03010100) 조회 실패 — Naver fchart 폴백 시도: %s", norm_code, e)
+            fb_df = fetch_naver_fchart_ohlcv(
+                norm_code,
+                bars=bars,
+                end_date=end_date or self.as_of_date,
+                session=self._session,
             )
-            chunk = payload.get("output2") or []
-            if not chunk:
-                break
-            all_rows.extend(chunk)
-            oldest = min(
-                (
-                    str(r.get("stck_bsop_date") or "").strip()
-                    for r in chunk
-                    if str(r.get("stck_bsop_date") or "").strip()
-                ),
-                default="",
-            )
-            if not oldest or oldest == prev_oldest or len(oldest) != 8 or not oldest.isdigit() or len(all_rows) >= bars:
-                break
-            prev_oldest = oldest
-            cursor_end = datetime.strptime(oldest, "%Y%m%d").date() - timedelta(days=1)
+            if not fb_df.empty or not all_rows:
+                return fb_df
 
         cols = ["date", "open", "high", "low", "close", "volume", "amount"]
         if not all_rows:

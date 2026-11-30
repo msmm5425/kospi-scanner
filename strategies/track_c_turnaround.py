@@ -105,6 +105,15 @@ def evaluate_track_c(
         failed.append(" / ".join(t_fails))
 
     box_low_10d = float(df.iloc[-11:-1]["low"].min())
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    max_risk_floor = close_today * (1.0 - settings.track_c_max_risk_pct / 100.0)
+    if box_low_10d < max_risk_floor:
+        today_low = float(row["low"]) if float(row.get("low") or 0) > 0 else box_low_10d
+        tight_turnaround_stop = min(today_low, close_today - atr14)
+        invalidation_raw = max(box_low_10d, tight_turnaround_stop)
+    else:
+        invalidation_raw = box_low_10d
+
     return {
         "track": "TRACK_C_TURNAROUND",
         "track_label": "Track C (바닥권 수급 매집 전환)",
@@ -112,10 +121,11 @@ def evaluate_track_c(
         "passed_count": total_checks - len(failed),
         "total_checks": total_checks,
         "failed_reasons": failed,
-        "invalidation_raw": round(box_low_10d, 2),
+        "invalidation_raw": round(invalidation_raw, 2),
         "metrics": {
             "drawdown_ratio_to_120h_pct": round(drawdown_ratio * 100.0, 1),
             "box_range_20d_pct": round(box_range_20 * 100.0, 1),
+            "box_low_10d": round(box_low_10d, 2),
             "pos_days_5d": pos_days_5d,
             "total_5d": total_5d,
             "breakout_vol_pct": round(vol_ratio * 100.0, 1),

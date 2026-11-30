@@ -110,7 +110,8 @@ def evaluate_track_b(
     if not (ma20_adj_ok and ma20_reclaim_ok and mid_ok):
         adj_fails = []
         if not mid_ok:
-            adj_fails.append(f"종가 기준봉 중심({anchor_mid:,.0f}) 이탈")
+            prefix = "조정 중" if close_today >= (anchor_mid * 0.975) else "종가"
+            adj_fails.append(f"{prefix} 기준봉 중심({anchor_mid:,.0f}) 이탈")
         if not (ma20_adj_ok and ma20_reclaim_ok):
             adj_fails.append("조정 중 20MA 이탈")
         failed.append(" / ".join(adj_fails))

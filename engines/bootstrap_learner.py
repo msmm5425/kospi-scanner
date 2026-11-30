@@ -240,6 +240,10 @@ def run_bootstrap_learning(
         kosdaq_index_df=kosdaq_index_df,
     )
 
+    existing_top20_dates = {
+        str(d.get("date") or "") for d in (store.load_top20_doc().get("history") or [])
+    }
+
     total_created = 0
     for dt_str in replay_dates:
         slicer.set_date(dt_str)
@@ -249,7 +253,7 @@ def run_bootstrap_learning(
             storage=store,
             now_kst=dt_obj,
             dry_run=dry_run,
-            min_trading_val_override=2_000_000_000,
+            min_trading_val_override=1_500_000_000,
             send_notifications=False,
             origin="BOOTSTRAP",
         )
@@ -257,7 +261,8 @@ def run_bootstrap_learning(
 
         if not dry_run:
             update_error_logs(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
-            analyze_top20(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
+            if dt_str not in existing_top20_dates:
+                analyze_top20(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
 
     # 최종 날짜 기준 오답노트 및 AutoLearner 갱신
     final_date = replay_dates[-1]

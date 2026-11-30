@@ -108,7 +108,11 @@ def update_error_logs(
         if not code or not signal_date or entry_p <= 0 or risk_pct <= 0:
             continue
 
-        raw_df = provider.get_daily_ohlcv(code, bars=60, end_date=as_of_date)
+        try:
+            raw_df = provider.get_daily_ohlcv(code, bars=60, end_date=as_of_date)
+        except Exception as e:
+            logger.warning("오답노트 일봉 조회 실패 [%s(%s)] -> 스킵: %s", sig.get("name"), code, e)
+            continue
         df_ind = compute_indicators(raw_df)
         if df_ind.empty:
             continue
