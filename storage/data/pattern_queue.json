@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-30 17:29:39 KST",
+  "updated_at": "2026-12-01 18:21:45 KST",
   "patterns": [
     {
       "date": "2026-10-27",
@@ -2645,6 +2645,101 @@
       ],
       "rr_viable_1to3": false,
       "pre_entry_rr": 0.39
+    },
+    {
+      "date": "2026-12-01",
+      "code": "014990",
+      "name": "인디에프",
+      "market": "KOSPI",
+      "chg_pct": 16.67,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.27
+    },
+    {
+      "date": "2026-12-01",
+      "code": "062040",
+      "name": "산일전기",
+      "market": "KOSPI",
+      "chg_pct": 13.7,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 3.48
+    },
+    {
+      "date": "2026-12-01",
+      "code": "076610",
+      "name": "해성옵틱스",
+      "market": "KOSDAQ",
+      "chg_pct": 17.8,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.21
+    },
+    {
+      "date": "2026-12-01",
+      "code": "082270",
+      "name": "젬백스",
+      "market": "KOSDAQ",
+      "chg_pct": 29.93,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.31
+    },
+    {
+      "date": "2026-12-01",
+      "code": "129920",
+      "name": "대성하이텍",
+      "market": "KOSDAQ",
+      "chg_pct": 15.8,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.6
+    },
+    {
+      "date": "2026-12-01",
+      "code": "357580",
+      "name": "아모센스",
+      "market": "KOSDAQ",
+      "chg_pct": 29.82,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 2.62
+    },
+    {
+      "date": "2026-12-01",
+      "code": "452190",
+      "name": "한빛레이저",
+      "market": "KOSDAQ",
+      "chg_pct": 14.43,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "BB_EXTREME_SQUEEZE",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.6
     }
   ]
 }

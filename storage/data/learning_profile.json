@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-01 15:01:51 KST",
+  "updated_at": "2026-12-01 18:21:45 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 3,
+  "learning_days": 4,
   "sample_counts": {
     "live_total": 1,
     "live_completed": 0,
@@ -61,6 +61,17 @@
     },
     {
       "date": "2026-11-30",
+      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
+      "effective_completed": 2,
+      "effective_winners": 0,
+      "win_3r_rate": 0.0,
+      "avg_mfe": 4.04,
+      "promoted_track_d": [],
+      "phase4_active": false,
+      "adjustments": []
+    },
+    {
+      "date": "2026-12-01",
       "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
       "effective_completed": 2,
       "effective_winners": 0,
