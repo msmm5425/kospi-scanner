@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-30 17:29:39 KST",
+  "updated_at": "2026-12-01 15:01:51 KST",
   "learning_started_date": "2026-11-27",
   "learning_days": 3,
   "sample_counts": {
@@ -72,6 +72,6 @@
     }
   ],
   "last_adjustments": [],
-  "last_closing_briefing_date": "2026-11-30",
+  "last_closing_briefing_date": "2026-12-01",
   "last_weekly_report_date": ""
 }
