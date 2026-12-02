@@ -17,5 +17,12 @@ jobs:
           python-version: "3.11"
           cache: "pip"
       - run: pip install -r requirements.txt
-      - run: pytest -v
+      - name: Run pytest -v
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest -v --tb=short 2>&1 | tee pytest_out.txt || {
+            python -c "import pathlib; txt = pathlib.Path('pytest_out.txt').read_text(errors='ignore'); short = [l.strip() for l in txt.splitlines() if l.startswith(('FAILED ', 'ERROR ', 'E   ')) or '.py:' in l]; print('::error title=Pytest Summary::' + ' | '.join(short[-25:])[:1200])"
+            exit 1
+          }
       - run: python -m tests.test_replay --synthetic
