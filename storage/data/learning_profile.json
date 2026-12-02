@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-02 15:01:43 KST",
+  "updated_at": "2026-12-02 18:19:36 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 4,
+  "learning_days": 5,
   "sample_counts": {
     "live_total": 1,
     "live_completed": 0,
@@ -38,11 +38,28 @@
   "promoted_track_d_patterns": [],
   "demoted_track_d_until": {},
   "dynamic_dna_formula": {
-    "enabled": false,
-    "sample_count": 0,
-    "missed_count": 0
+    "enabled": true,
+    "sample_count": 16,
+    "missed_count": 16,
+    "launch_vol_min": 1.73,
+    "bb_width_max": 24.0,
+    "vol_dry_max": 0.95,
+    "pre_rsi_min": 39.8,
+    "pre_rsi_max": 65.7,
+    "ma20_1d_dist_min": 1.5,
+    "ma20_1d_dist_max": 18.0,
+    "dominant_tag": "GAP_BREAKAWAY",
+    "updated_date": "2026-12-02"
   },
-  "toxic_patterns": {},
+  "toxic_patterns": {
+    "TRACK_C_TURNAROUND|WEAK": {
+      "count": 2,
+      "eff_n": 0.43,
+      "smoothed_loss_rate": 0.54,
+      "blocked": false,
+      "reason": "손실률 54% (유효표본 0.4)"
+    }
+  },
   "phase4_policy": {
     "phase4_active": false,
     "activated_date": null,
@@ -88,9 +105,25 @@
       "promoted_track_d": [],
       "phase4_active": false,
       "adjustments": []
+    },
+    {
+      "date": "2026-12-02",
+      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
+      "effective_completed": 2,
+      "effective_winners": 0,
+      "win_3r_rate": 0.0,
+      "avg_mfe": 4.04,
+      "promoted_track_d": [],
+      "dynamic_dna_enabled": true,
+      "phase4_active": false,
+      "adjustments": [
+        "TOP20 동적 DNA 공식 가동 (16표본/미스16, BB폭<=24.0%·거래량>=1.7x)"
+      ]
     }
   ],
-  "last_adjustments": [],
+  "last_adjustments": [
+    "TOP20 동적 DNA 공식 가동 (16표본/미스16, BB폭<=24.0%·거래량>=1.7x)"
+  ],
   "last_closing_briefing_date": "2026-12-02",
   "last_weekly_report_date": ""
 }
