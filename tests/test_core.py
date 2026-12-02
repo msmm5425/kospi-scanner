@@ -1941,13 +1941,13 @@ def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
     rows_ttm = []
     for i, dt in enumerate(dates):
         if i < n - 25:
-            c = 20_500.0 + (-300.0 if i % 2 == 0 else 300.0)
-            o, h, l = c * 0.992, c * 1.028, c * 0.972
+            c = 20_500.0 + (-250.0 if i % 2 == 0 else 250.0)
+            o, h, l = c * 0.994, c * 1.018, c * 0.982
             v = 100_000.0
         elif i < n - 6:
-            # 20일 종가는 수평 밀집(bb_width 극소)이지만 변동폭은 유지(KC 넓음 -> squeeze_on=True) & 고가 마감(CLV +)
-            c = 20_700.0 + ((i - (n - 25)) * 2.0)
-            o, h, l = 20_400.0, 21_100.0, 20_250.0
+            # 19일 종가 평탄(bb_width 극소), 일중 폭은 ~2.0%(KC폭 ~6.0% > BB폭 -> squeeze_on=True) & 고가 마감(CLV +)
+            c = 20_720.0 + ((i - (n - 25)) * 2.0)
+            o, h, l = 20_520.0, 20_840.0, 20_420.0
             v = 95_000.0
         elif i < n - 1:
             # 직전 5일: 거래량 고갈(40%) & 초타이트 수렴
@@ -1955,7 +1955,8 @@ def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
             o, h, l = c * 0.996, c * 1.001, c * 0.994
             v = 40_000.0
         else:
-            o, c, h, l, v = 20_760.0, 22_350.0, 22_400.0, 20_720.0, 300_000.0
+            # 발사 양봉(+10.0%): 2*bb_std가 1.5*atr20을 돌파해 curr_squeezed=False -> ttm_fired=True
+            o, c, h, l, v = 20_760.0, 22_850.0, 22_900.0, 20_720.0, 300_000.0
         rows_ttm.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_ttm = compute_indicators(pd.DataFrame(rows_ttm))
     sq_info = evaluate_squeeze_and_cvd(df_ttm)
