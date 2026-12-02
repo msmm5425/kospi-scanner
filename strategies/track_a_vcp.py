@@ -64,13 +64,12 @@ def evaluate_track_a(
     if not trend_aligned:
         failed.append("이동평균 정배열/60MA 추세 미충족")
 
-    # 2. VCP 변동성 수축 OR TTM Squeeze(BB<KC 응축 후 발사)
+    # 2. VCP 변동성 수축 OR TTM Squeeze(BB<KC 응축 발사 + 15일 박스 상단 돌파 & 완만한 변동성 수축)
     avg_5, avg_20, vcp_ratio = compute_vcp_contraction_ratio(df)
     sq_cvd = evaluate_squeeze_and_cvd(df)
     squeeze_ok = bool(
         vcp_ratio <= settings.track_a_vcp_ratio_max
-        or sq_cvd["ttm_fired"]
-        or (sq_cvd["was_squeezed"] and vcp_ratio <= 1.0)
+        or (sq_cvd["ttm_fired"] and vcp_ratio <= 0.92 and close_today >= pivot_high_15d * 0.995)
     )
     if not squeeze_ok:
         failed.append(
