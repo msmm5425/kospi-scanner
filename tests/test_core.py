@@ -1907,7 +1907,7 @@ def test_turnover_exception_and_top20_live_cutoff_alignment(tmp_path) -> None:
 
     # 4) TOP 20 역산이 실전 기준(KOSPI 15억)을 따라 18.3억 코스피 종목에 '거래대금 부족' 오진을 내지 않음
     df_top20 = df_small.copy()
-    df_top20.loc[len(df_top20) - 2, "amount"] = 1_830_000_000.0
+    df_top20.loc[len(df_top20) - 4 : len(df_top20) - 2, "amount"] = 1_830_000_000.0
     prov_top = MockProvider(
         universe=[],
         ohlcv_map={"200999": df_top20},
@@ -1936,37 +1936,35 @@ def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
         "pos_days_5d": 4,
     }
 
-    # 1) TTM Squeeze + CVD Accumulation -> Track A 통과
+    # 1) TTM Squeeze (BB<KC 응축 후 발사) + CVD Accumulation -> Track A 통과
     n = len(dates)
     rows_ttm = []
     for i, dt in enumerate(dates):
-        if i < n - 12:
-            c = 20_000.0 + i * 50.0
-            o, h, l = c * 0.99, c * 1.022, c * 0.978
+        if i < n - 25:
+            c = 20_500.0 + (-300.0 if i % 2 == 0 else 300.0)
+            o, h, l = c * 0.992, c * 1.028, c * 0.972
             v = 100_000.0
+        elif i < n - 6:
+            # 20일 종가는 수평 밀집(bb_width 극소)이지만 변동폭은 유지(KC 넓음 -> squeeze_on=True) & 고가 마감(CLV +)
+            c = 20_700.0 + ((i - (n - 25)) * 2.0)
+            o, h, l = 20_400.0, 21_100.0, 20_250.0
+            v = 95_000.0
         elif i < n - 1:
-            # 직전 11일: BB가 좁고 (KC 내부 수축) 저가는 높지만 상단 매물 흡수(종가 고가권 마감 -> CLV +)
-            base_c = 20_000.0 + (n - 13) * 50.0
-            c = base_c + (i - (n - 12)) * 20.0
-            l = c * 0.992
-            o = c * 0.994
-            h = c * 1.003
-            v = 105_000.0 if i < n - 6 else 50_000.0
+            # 직전 5일: 거래량 고갈(40%) & 초타이트 수렴
+            c = 20_740.0 + ((i - (n - 6)) * 4.0)
+            o, h, l = c * 0.996, c * 1.001, c * 0.994
+            v = 40_000.0
         else:
-            prev_c = rows_ttm[-1]["close"]
-            o = round_to_tick(prev_c * 1.005)
-            c = round_to_tick(prev_c * 1.065)
-            h = round_to_tick(c * 1.002)
-            l = round_to_tick(o * 0.996)
-            v = 280_000.0
+            o, c, h, l, v = 20_760.0, 22_350.0, 22_400.0, 20_720.0, 300_000.0
         rows_ttm.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_ttm = compute_indicators(pd.DataFrame(rows_ttm))
     sq_info = evaluate_squeeze_and_cvd(df_ttm)
     assert sq_info["was_squeezed"] is True
+    assert sq_info["ttm_fired"] is True
     assert sq_info["cvd_absorption"] is True
     res_a = evaluate_track_a(df_ttm, sup_good)
     assert res_a["passed"] is True
-    assert res_a["metrics"]["ttm_squeeze_fired"] is True
+    assert res_a["metrics"]["ttm_fired"] is True
 
     # 2) Track B S-R Flip (전고점 저항 돌파 -> 거래량 감소 리테스트 -> 양봉 재점화)
     rows_sr = []
@@ -2005,14 +2003,17 @@ def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
             step = (i - (n - 25)) / 13.0
             c = 20_000.0 + 6_000.0 * step
             o, h, l, v = c * 0.99, c * 1.01, c * 0.985, 240_000.0
-        elif i < n - 1:
-            # 2파 심층 눌림: 거래량 고갈(50k)하며 Fib ~0.62(22,200)까지 급랭 후 RSI/KDJ 과매도 유도
-            step = (i - (n - 11)) / 9.0
-            c = 25_600.0 - 3_500.0 * step
+        elif i <= n - 6:
+            # 2파 심층 눌림(Fib ~0.64 부근까지 거래량 건조 조정)
+            step = (i - (n - 11)) / 5.0
+            c = 25_500.0 - 3_500.0 * step
             o, h, l, v = c * 1.008, c * 1.012, c * 0.992, 50_000.0
+        elif i < n - 1:
+            # 바닥 다지기(EMA12 수렴 -> PPO hist 바닥 반전 준비 & KDJ/RSI 과매도 유지)
+            c = [22_050.0, 21_950.0, 22_000.0, 22_050.0][i - (n - 5)]
+            o, h, l, v = c * 1.002, c * 1.005, c * 0.994, 45_000.0
         else:
-            prev_c = rows_fib[-1]["close"]
-            o, c, h, l, v = prev_c, 23_100.0, 23_200.0, prev_c * 0.995, 140_000.0
+            o, c, h, l, v = 22_050.0, 22_950.0, 23_050.0, 22_000.0, 140_000.0
         rows_fib.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_fib = compute_indicators(pd.DataFrame(rows_fib))
     res_c = evaluate_track_c(df_fib, sup_good)
@@ -2023,9 +2024,9 @@ def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
 def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
     dates = _trading_dates(160, end="2026-11-27")
     n = len(dates)
-    # 시장은 최근 20일간 +14% 강세 -> 개별 종목은 RS 열위(rs_only_failed=True)
+    # 시장은 최근 30일간 +27% 강세 -> 개별 종목(Track E·A 모두)은 RS20 & RS60 열위(rs_only_failed=True)
     idx_df = _make_index_df(dates, weak=False).copy()
-    ramp = np.linspace(2500.0, 2900.0, 30)
+    ramp = np.linspace(2600.0, 3300.0, 30)
     idx_df.loc[n - 30 :, "close"] = ramp
     idx_df["chg_pct"] = (idx_df["close"].pct_change().fillna(0.0) * 100.0).round(2)
 
@@ -2075,13 +2076,15 @@ def test_weekly_mtf_and_intraday_confirmation_and_kis_pagination(tmp_path) -> No
     wk_ok = evaluate_weekly_mtf(compute_indicators(df_good), track="TRACK_A_VCP")
     assert wk_ok["allow"] is True
 
-    # 주봉 과열(+45% 급등 + 주봉 10주선 이격 과다) 차단 검증
+    # 주봉 피뢰침 설거지(최근 1주 대량 거래 + 윗꼬리 0.62+ 음봉 + 10주선 1.15x+) 차단 검증
     df_blow = df_good.copy()
     n = len(df_blow)
-    for k in range(10):
-        idx_k = n - 10 + k
-        p = df_good.iloc[n - 11]["close"] * (1.0 + 0.045 * (k + 1))
-        df_blow.loc[idx_k, ["open", "high", "low", "close"]] = [p * 0.99, p * 1.01, p * 0.985, p]
+    # 2026-11-23(월) ~ 2026-11-27(금) 마지막 5거래일(1W 단일 주봉)에 대량 거래량 + 고가 피뢰침 후 주간 시가 하회 음봉 구성
+    df_blow.loc[n - 5, ["open", "high", "low", "close", "volume"]] = [33_000.0, 34_000.0, 32_800.0, 33_800.0, 400_000.0]
+    df_blow.loc[n - 4, ["open", "high", "low", "close", "volume"]] = [33_800.0, 38_000.0, 33_500.0, 37_000.0, 450_000.0]
+    df_blow.loc[n - 3, ["open", "high", "low", "close", "volume"]] = [37_000.0, 42_000.0, 35_000.0, 35_500.0, 500_000.0]
+    df_blow.loc[n - 2, ["open", "high", "low", "close", "volume"]] = [35_500.0, 35_800.0, 32_000.0, 32_500.0, 400_000.0]
+    df_blow.loc[n - 1, ["open", "high", "low", "close", "volume"]] = [32_500.0, 32_600.0, 30_800.0, 31_000.0, 400_000.0]
     wk_block = evaluate_weekly_mtf(compute_indicators(df_blow), track="TRACK_A_VCP")
     assert wk_block["allow"] is False
     assert "주봉" in wk_block["block_reason"]
@@ -2138,7 +2141,6 @@ def test_weekly_mtf_and_intraday_confirmation_and_kis_pagination(tmp_path) -> No
         def get_intraday_ohlcv(self, code: str, target_hhmmss: str | None = None, max_pages: int = 3) -> pd.DataFrame:
             return self._intraday_df.copy()
 
-    # 양호 분봉: 점진 상승 + VWAP 상회 + 5분봉 저점 상승
     good_1m = pd.DataFrame([
         {
             "time": (datetime(2026, 11, 27, 14, 0) + timedelta(minutes=m)).strftime("%H%M%S"),
@@ -2151,7 +2153,6 @@ def test_weekly_mtf_and_intraday_confirmation_and_kis_pagination(tmp_path) -> No
         }
         for m in range(45)
     ])
-    # 붕괴 분봉: 장중 고점 대비 -6% 이상 급락 + VWAP 하회
     bad_1m = pd.DataFrame([
         {
             "time": (datetime(2026, 11, 27, 14, 0) + timedelta(minutes=m)).strftime("%H%M%S"),
@@ -2187,11 +2188,16 @@ def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
     from strategies.track_d_learned import evaluate_track_d
 
     dates = _trading_dates(160, end="2026-11-27")
-    df_base = _make_track_a_vcp_df(dates)
+    df_base = _make_track_a_vcp_df(dates).copy()
+    # 눌림목 소폭 음봉(n-4, n-3) 추가로 pre_rsi를 정상 범위(45~65)로 현실화
+    n = len(df_base)
+    df_base.loc[n - 4, ["open", "close", "high", "low"]] = [float(df_base.loc[n - 5, "close"]), float(df_base.loc[n - 5, "close"]) * 0.992, float(df_base.loc[n - 5, "close"]) * 1.002, float(df_base.loc[n - 5, "close"]) * 0.99]
+    df_base.loc[n - 3, ["open", "close", "high", "low"]] = [float(df_base.loc[n - 4, "close"]), float(df_base.loc[n - 4, "close"]) * 0.994, float(df_base.loc[n - 4, "close"]) * 1.001, float(df_base.loc[n - 4, "close"]) * 0.992]
+    df_base.loc[n - 2, ["open", "close", "high", "low"]] = [float(df_base.loc[n - 3, "close"]), float(df_base.loc[n - 3, "close"]) * 1.004, float(df_base.loc[n - 3, "close"]) * 1.006, float(df_base.loc[n - 3, "close"]) * 0.998]
+
     idx_df = _make_index_df(dates, weak=False)
     store = StorageRepo(data_dir=tmp_path)
 
-    # 1) 5개 이상의 TOP 20 발사대(일봉 급등주) 누적 -> AutoLearner가 동적 DNA 공식 활성화
     top_gainers = []
     ohlcv_map = {}
     sup_map = {}
@@ -2199,11 +2205,13 @@ def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
     for k in range(5):
         code = f"50001{k}"
         df_k = df_base.copy()
-        df_k.loc[len(df_k) - 1, ["open", "close", "high", "volume"]] = [
-            float(df_k.iloc[-2]["close"]) * 1.01,
-            float(df_k.iloc[-2]["close"]) * 1.24,
-            float(df_k.iloc[-2]["close"]) * 1.25,
-            350_000.0,
+        prev_c = float(df_k.iloc[-2]["close"])
+        gain_mult = 1.10 + (k * 0.025)
+        df_k.loc[n - 1, ["open", "close", "high", "volume"]] = [
+            prev_c * 1.005,
+            prev_c * gain_mult,
+            prev_c * (gain_mult + 0.008),
+            190_000.0 + (k * 20_000.0),
         ]
         ohlcv_map[code] = df_k
         sup_map[code] = sup_good
@@ -2211,7 +2219,7 @@ def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
             "code": code,
             "name": f"급등주{k}",
             "market": "KOSPI",
-            "chg_pct": 24.0,
+            "chg_pct": round((gain_mult - 1.0) * 100.0, 1),
             "trading_val": 30_000_000_000,
             "marcap": 300_000_000_000,
         })
@@ -2245,6 +2253,15 @@ def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
     assert toxic is not None and toxic["blocked"] is True
 
     # 학습된 동적 DNA 공식으로 Track D(DYNAMIC_DNA) 실시간 매칭 검증
-    df_dna_hit = evaluate_track_d(compute_indicators(df_base), sup_good, promoted_patterns=[], dna_formula=dna_formula)
+    df_dna_probe = df_base.copy()
+    prev_p = float(df_dna_probe.iloc[-2]["close"])
+    df_dna_probe.loc[n - 1, ["open", "close", "high", "low", "volume"]] = [
+        prev_p * 1.005,
+        prev_p * 1.06,
+        prev_p * 1.064,
+        prev_p * 1.001,
+        290_000.0,
+    ]
+    df_dna_hit = evaluate_track_d(compute_indicators(df_dna_probe), sup_good, promoted_patterns=[], dna_formula=dna_formula)
     assert df_dna_hit["passed"] is True
     assert df_dna_hit["track"] == "TRACK_D_DYNAMIC_DNA"
