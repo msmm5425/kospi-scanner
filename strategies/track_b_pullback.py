@@ -8,6 +8,126 @@ import pandas as pd
 from config.settings import settings
 
 
+def _evaluate_sr_flip_retest(df: pd.DataFrame, supply: dict[str, Any]) -> dict[str, Any]:
+    """보조 패턴(S-R Flip): 전고점 저항 돌파 후 거래량 감소 눌림 리테스트·지지 전환 양봉 재점화."""
+    total_checks = 4
+    if df is None or len(df) < 35:
+        return {
+            "track": "TRACK_B_PULLBACK",
+            "track_label": "Track B (S-R Flip 저항·지지 전환)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["데이터 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "SR_FLIP"},
+        }
+
+    row = df.iloc[-1]
+    close_today = float(row["close"])
+    open_today = float(row["open"])
+    vol_today = float(row["volume"])
+    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    obv_today = float(row.get("obv") or 0.0)
+    obv_6d_ago = float(df["obv"].iloc[-6]) if len(df) >= 6 else obv_today
+
+    look_start = max(0, len(df) - 45)
+    prior_box = df.iloc[look_start:-5]
+    if prior_box.empty:
+        return {
+            "track": "TRACK_B_PULLBACK",
+            "track_label": "Track B (S-R Flip 저항·지지 전환)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["박스 구간 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "SR_FLIP"},
+        }
+
+    res_high = float(prior_box["high"].max())
+    recent_break_win = df.iloc[-5:-1]
+    had_break = False
+    breakout_vol = vol_ma20_prev
+    breakout_idx = len(df) - 3
+    for idx_pos in range(len(df) - 5, len(df) - 1):
+        bar = df.iloc[idx_pos]
+        if float(bar["high"]) >= res_high * 1.001 and float(bar["close"]) >= float(bar["open"]):
+            vma_b = float(bar.get("vol_ma20_prev") or vol_ma20_prev or 1.0)
+            if vma_b > 0 and float(bar["volume"]) >= vma_b * 1.35:
+                had_break = True
+                breakout_vol = max(breakout_vol, float(bar["volume"]))
+                breakout_idx = idx_pos
+
+    failed: list[str] = []
+    if not had_break:
+        failed.append("최근 저항 돌파봉 부재")
+
+    retest_win = df.iloc[-3:]
+    touch_low = float(retest_win["low"].min())
+    retest_zone_ok = (res_high * 0.985 <= touch_low <= res_high * 1.018) and (res_high * 1.000 <= close_today <= res_high * 1.06)
+    pb_bars = df.iloc[-4:-1]
+    pb_red = pb_bars[pb_bars["close"].astype(float) < pb_bars["open"].astype(float)]
+    max_pb_vol = float(pb_red["volume"].max()) if not pb_red.empty else float(df.iloc[-2]["volume"])
+    dry_ok = breakout_vol > 0 and max_pb_vol <= breakout_vol * 0.80
+    if not (retest_zone_ok and dry_ok):
+        r_fails = []
+        if not retest_zone_ok:
+            r_fails.append("전고점 지지 리테스트·안착 미달")
+        if not dry_ok:
+            r_fails.append("눌림 거래량 건조 부족")
+        failed.append(" / ".join(r_fails))
+
+    vol_reignite = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
+    uwick = float(row.get("upper_wick_ratio", 0.0))
+    ppo_hist_now = float(row.get("ppo_hist") or 0.0)
+    ppo_hist_prev = float(df["ppo_hist"].iloc[-2]) if "ppo_hist" in df.columns else ppo_hist_now
+    ma5 = float(row["ma5"]) if pd.notna(row.get("ma5")) else close_today
+    ma20 = float(row["ma20"]) if pd.notna(row.get("ma20")) else close_today
+    bounce_ok = (
+        close_today > open_today
+        and uwick <= 0.42
+        and vol_reignite >= 1.15
+        and (ma5 >= ma20 * 0.99 or ppo_hist_now >= ppo_hist_prev)
+    )
+    if not bounce_ok:
+        failed.append("S-R Flip 반등 양봉·거래량 미달")
+
+    frgn_3d = int(supply.get("frgn_3d", 0))
+    orgn_3d = int(supply.get("orgn_3d", 0))
+    frgn_today = int(supply.get("frgn_today", 0))
+    orgn_today = int(supply.get("orgn_today", 0))
+    total_5d = int(supply.get("total_5d", 0))
+    supply_ok = (frgn_3d + orgn_3d > 0) or (frgn_today + orgn_today > 0) or (total_5d > 0)
+    if not (supply_ok and obv_today >= obv_6d_ago):
+        failed.append("수급 또는 OBV 흐름 미흡")
+
+    raw_stop = min(touch_low, res_high * 0.985)
+    max_risk_floor = close_today * (1.0 - settings.track_b_max_risk_pct / 100.0)
+    if raw_stop < max_risk_floor:
+        invalidation_raw = max(raw_stop, min(float(row["low"]), close_today - atr14))
+    else:
+        invalidation_raw = raw_stop
+
+    return {
+        "track": "TRACK_B_PULLBACK",
+        "track_label": "Track B (S-R Flip 저항·지지 전환)",
+        "passed": len(failed) == 0,
+        "passed_count": total_checks - len(failed),
+        "total_checks": total_checks,
+        "failed_reasons": failed,
+        "invalidation_raw": round(invalidation_raw, 2),
+        "metrics": {
+            "sub_mode": "SR_FLIP",
+            "anchor_idx": breakout_idx,
+            "res_high": round(res_high, 2),
+            "touch_low": round(touch_low, 2),
+            "reignite_vol_pct": round(vol_reignite * 100.0, 1),
+        },
+    }
+
+
 def _desc_trendline_broken(adj_df: pd.DataFrame, close_today: float) -> bool:
     """조정 구간 고점 하락 추세선 상향 돌파 여부 확인."""
     if len(adj_df) < 2:
@@ -74,12 +194,15 @@ def evaluate_track_b(
                 break
 
     if anchor_idx is None:
+        sr_res = _evaluate_sr_flip_retest(df, supply)
+        if sr_res["passed"]:
+            return sr_res
         hint = (
             f"(최근 최대 양봉 +{best_near_anchor[0]:.1f}%, 거래량 {best_near_anchor[1] * 100:.0f}%)"
             if best_near_anchor
             else "(4~15일 내 기준봉 없음)"
         )
-        return {
+        mode1_fail = {
             "track": "TRACK_B_PULLBACK",
             "track_label": "Track B (기준봉 눌림목 재점화)",
             "passed": False,
@@ -89,6 +212,7 @@ def evaluate_track_b(
             "invalidation_raw": None,
             "metrics": {},
         }
+        return sr_res if sr_res["passed_count"] >= 3 else mode1_fail
 
     anchor = df.iloc[anchor_idx]
     anchor_mid = (float(anchor["open"]) + float(anchor["close"])) / 2.0
@@ -154,7 +278,7 @@ def evaluate_track_b(
         failed.append(" & ".join(s_fails))
 
     invalidation_raw = min(adj_low_min, anchor_mid)
-    return {
+    mode1_res = {
         "track": "TRACK_B_PULLBACK",
         "track_label": "Track B (기준봉 눌림목 재점화)",
         "passed": len(failed) == 0,
@@ -163,6 +287,7 @@ def evaluate_track_b(
         "failed_reasons": failed,
         "invalidation_raw": round(invalidation_raw, 2),
         "metrics": {
+            "sub_mode": "ANCHOR_PULLBACK",
             "anchor_idx": anchor_idx,
             "anchor_date": str(anchor["date"]),
             "anchor_days_ago": last_idx - anchor_idx,
@@ -172,3 +297,10 @@ def evaluate_track_b(
             "reignite_vol_vs_prev_pct": round(vol_reignite_ratio * 100.0, 1),
         },
     }
+    if mode1_res["passed"]:
+        return mode1_res
+
+    sr_res = _evaluate_sr_flip_retest(df, supply)
+    if sr_res["passed"]:
+        return sr_res
+    return mode1_res

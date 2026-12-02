@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 
 from config.settings import KST, settings
-from indicators.technicals import compute_bb_squeeze_percentile, compute_indicators
+from indicators.technicals import compute_bb_squeeze_percentile, compute_indicators, evaluate_weekly_mtf
 from providers.base import MarketDataProvider, get_market_index_ohlcv
 from risk.rr_geometry import evaluate_rr_geometry
 from storage.repo import StorageRepo, repo as default_repo
@@ -15,6 +15,7 @@ from strategies.common_gate import evaluate_common_gate
 from strategies.track_a_vcp import evaluate_track_a
 from strategies.track_b_pullback import evaluate_track_b
 from strategies.track_c_turnaround import evaluate_track_c
+from strategies.track_e_sfp import evaluate_track_e
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def _diagnose_why_missed(
     provider: MarketDataProvider,
     market: str = "KOSPI",
 ) -> dict[str, Any]:
-    """D-1 ~ D-3 시점 데이터로 역산해 가장 적은 미달 항목으로 탈락한 병목 원인 반환."""
+    """D-1 ~ D-3 시점 데이터로 실전 유동성(코스피15억·코스닥30억·회전율)·주봉·전략 기준을 적용해 병목 원인 반환."""
     best_candidate: dict[str, Any] | None = None
 
     for d_offset in (1, 2, 3):
@@ -45,24 +46,37 @@ def _diagnose_why_missed(
             else index_df
         )
         tval_hist = float(sub_ind.iloc[-1].get("amount") or 0.0)
+        try:
+            eval_now_kst = datetime.strptime(snap_date[:10], "%Y-%m-%d").replace(hour=15, minute=35, tzinfo=KST)
+        except ValueError:
+            eval_now_kst = datetime.now(tz=KST).replace(hour=15, minute=35)
+
         gate_res = evaluate_common_gate(
             df=sub_ind,
             index_df=idx_slice,
             trading_val=tval_hist,
             marcap_krw=marcap_krw,
-            min_trading_val_override=settings.top20_min_trading_val_krw,
+            now_kst=eval_now_kst,
+            min_trading_val_override=None,
             market=market,
         )
         supply = provider.get_investor_supply(code, days=settings.supply_days, end_date=snap_date)
 
-        for evaluator in (evaluate_track_a, evaluate_track_b, evaluate_track_c):
+        evaluators = (evaluate_track_a, evaluate_track_b, evaluate_track_c, evaluate_track_e)
+        for evaluator in evaluators:
             tr = evaluator(sub_ind, supply)
             failures: list[str] = []
             if not gate_res["passed"]:
-                failures.extend(gate_res["failed_reasons"])
+                if tr["track"] == "TRACK_E_SFP" and gate_res.get("rs_only_failed"):
+                    pass
+                else:
+                    failures.extend(gate_res["failed_reasons"])
             failures.extend(tr["failed_reasons"])
 
-            # 전략 통과 시 R:R 병목 확인
+            if tr["passed"]:
+                wk_res = evaluate_weekly_mtf(sub_ind, track=tr["track"])
+                if not wk_res["allow"]:
+                    failures.append(wk_res["block_reason"])
             if tr["passed"] and tr.get("invalidation_raw") is not None:
                 rr = evaluate_rr_geometry(
                     df=sub_ind,
@@ -181,6 +195,64 @@ def _extract_standard_features(
     }
 
 
+def _extract_daily_launchpad_dna(
+    df_full: pd.DataFrame,
+    is_hit: bool = False,
+) -> dict[str, Any] | None:
+    """TOP 20 급등주의 발사 직전(일봉) 압축·거래량·이격 DNA 피처 추출."""
+    if df_full is None or len(df_full) < 35:
+        return None
+    df_ind = compute_indicators(df_full)
+    if df_ind.empty or len(df_ind) < 35:
+        return None
+
+    # 최근 5거래일 이내 첫 점화봉(일봉 +4.5% 양봉 & 1.3x 거래량)을 발사대로 식별, 없으면 당일 사용
+    start_scan = max(25, len(df_ind) - 5)
+    lp_idx = len(df_ind) - 1
+    for i in range(start_scan, len(df_ind)):
+        prev_c = float(df_ind.iloc[i - 1]["close"])
+        cur_c = float(df_ind.iloc[i]["close"])
+        cur_o = float(df_ind.iloc[i]["open"])
+        chg = ((cur_c - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
+        vma_p = float(df_ind.iloc[i].get("vol_ma20_prev") or df_ind.iloc[i].get("vol_ma20") or 0.0)
+        v_x = (float(df_ind.iloc[i]["volume"]) / vma_p) if vma_p > 0 else 0.0
+        if chg >= 4.5 and cur_c > cur_o and v_x >= 1.3:
+            lp_idx = i
+            break
+
+    if lp_idx < 25:
+        return None
+    launch_row = df_ind.iloc[lp_idx]
+    prev_row = df_ind.iloc[lp_idx - 1]
+    close_lp = float(launch_row["close"])
+    open_lp = float(launch_row["open"])
+    vma_p = float(launch_row.get("vol_ma20_prev") or launch_row.get("vol_ma20") or 0.0)
+    launch_vol_x = (float(launch_row["volume"]) / vma_p) if vma_p > 0 else 0.0
+    uwick = float(launch_row.get("upper_wick_ratio") or 0.0)
+
+    if close_lp <= open_lp or launch_vol_x < 1.2 or uwick > 0.50:
+        return None
+
+    pre_bb_slice = df_ind["bb_width"].iloc[max(0, lp_idx - 8):lp_idx]
+    pre_bb_width = float(pre_bb_slice.min()) if pre_bb_slice.notna().any() else 12.0
+    v_rec = float(df_ind["volume"].iloc[max(0, lp_idx - 5):lp_idx].mean())
+    v_base = float(df_ind["volume"].iloc[max(0, lp_idx - 23):max(1, lp_idx - 5)].mean())
+    pre_dry = (v_rec / max(v_base, 1e-8)) if v_base > 0 else 1.0
+    pre_rsi = float(prev_row["rsi6"]) if pd.notna(prev_row.get("rsi6")) else 50.0
+    ma20 = float(launch_row["ma20"]) if pd.notna(launch_row.get("ma20")) else close_lp
+    dist_ma20 = ((close_lp - ma20) / max(ma20, 1e-8)) * 100.0
+
+    return {
+        "launch_date": str(launch_row.get("date") or ""),
+        "missed": not bool(is_hit),
+        "launch_vol_x": round(launch_vol_x, 3),
+        "pre_bb_width": round(pre_bb_width, 3),
+        "pre_dry": round(pre_dry, 3),
+        "pre_rsi": round(pre_rsi, 2),
+        "dist_ma20": round(dist_ma20, 2),
+    }
+
+
 def analyze_top20(
     provider: MarketDataProvider,
     storage: StorageRepo | None = None,
@@ -245,6 +317,26 @@ def analyze_top20(
                     "track": sig["track"],
                 }
             )
+            try:
+                df_hit = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
+                dna_hit = _extract_daily_launchpad_dna(df_hit, is_hit=True)
+            except Exception:
+                dna_hit = None
+            if dna_hit:
+                pattern_entries.append(
+                    {
+                        "date": target_date,
+                        "code": code,
+                        "name": name,
+                        "market": mkt,
+                        "chg_pct": chg_pct,
+                        "nearest_track": sig["track"],
+                        "tags": [],
+                        "rr_viable_1to3": True,
+                        "pre_entry_rr": float((sig.get("rr_geometry") or {}).get("projected_rr") or 3.0),
+                        "dna": dna_hit,
+                    }
+                )
             continue
 
         mkt_idx_df = index_by_market.get(mkt, index_df)
@@ -254,6 +346,7 @@ def analyze_top20(
             d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
             supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
             feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)
+            dna_miss = _extract_daily_launchpad_dna(df_full, is_hit=False)
         except Exception as e:
             logger.warning("TOP20 역추적 실패 [%s(%s)] -> 스킵: %s", name, code, e)
             continue
@@ -271,20 +364,21 @@ def analyze_top20(
         }
         misses.append(miss_rec)
 
-        if feat_tags:
-            pattern_entries.append(
-                {
-                    "date": target_date,
-                    "code": code,
-                    "name": name,
-                    "market": mkt,
-                    "chg_pct": chg_pct,
-                    "nearest_track": diag["nearest_track"],
-                    "tags": feat_tags,
-                    "rr_viable_1to3": rr_meta["rr_viable_1to3"],
-                    "pre_entry_rr": rr_meta["pre_entry_rr"],
-                }
-            )
+        if feat_tags or dna_miss:
+            p_rec: dict[str, Any] = {
+                "date": target_date,
+                "code": code,
+                "name": name,
+                "market": mkt,
+                "chg_pct": chg_pct,
+                "nearest_track": diag["nearest_track"],
+                "tags": feat_tags,
+                "rr_viable_1to3": rr_meta["rr_viable_1to3"],
+                "pre_entry_rr": rr_meta["pre_entry_rr"],
+            }
+            if dna_miss:
+                p_rec["dna"] = dna_miss
+            pattern_entries.append(p_rec)
 
     hit_rate = round((len(hits) / len(top20)) * 100.0, 1) if top20 else 0.0
     day_summary = {

@@ -106,7 +106,9 @@ class Settings:
     max_marcap_krw: int = 20_000_000_000_000     # KOSPI 20조 원
     kosdaq_min_marcap_krw: int = 100_000_000_000 # KOSDAQ 1,000억 원
     kosdaq_max_marcap_krw: int = 20_000_000_000_000  # KOSDAQ 20조 원
-    top20_min_trading_val_krw: int = 3_000_000_000  # 15:50 분석 최소 거래대금 30억 원
+    top20_min_trading_val_krw: int = 3_000_000_000  # TOP 20 상승률 랭킹 조회 하한(30억 원)
+    min_turnover_marcap_ratio_pct: float = 1.2      # 시총 대비 회전율(거래대금/시총) 예외 통과 기준(%)
+    turnover_exception_abs_floor_krw: int = 800_000_000  # 회전율 예외 시에도 최소 거래대금 8억 원 바닥선 유지
     excluded_name_keywords: tuple[str, ...] = (
         "스팩", "SPAC", "리츠", "REIT", "ETF", "ETN", "인버스", "레버리지",
         "우B", "우C", "우(", "우선주", "선물", "채권", "합성", "TR",

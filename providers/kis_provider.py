@@ -934,3 +934,87 @@ class KISProvider(MarketDataProvider):
             except Exception as e:
                 logger.debug("KIS get_session_quote (%s, %s) failed: %s", norm_code, mkt_cd, e)
         return None
+
+    def get_intraday_ohlcv(
+        self,
+        code: str,
+        target_hhmmss: str | None = None,
+        max_pages: int = 3,
+    ) -> pd.DataFrame:
+        """KIS 주식당일분봉조회(FHKST03010200)로 당일 1분봉 OHLCV를 조회한다."""
+        cols = ["time", "open", "high", "low", "close", "volume", "amount"]
+        norm_code = str(code).zfill(6)
+        cursor_hhmmss = (target_hhmmss or datetime.now(tz=KST).strftime("%H%M%S")).strip()
+        if len(cursor_hhmmss) != 6 or not cursor_hhmmss.isdigit():
+            cursor_hhmmss = "153000"
+
+        all_rows: list[dict[str, Any]] = []
+        seen_times: set[str] = set()
+        prev_cursor = ""
+        try:
+            for _ in range(max(1, int(max_pages))):
+                if cursor_hhmmss == prev_cursor:
+                    break
+                prev_cursor = cursor_hhmmss
+                payload = self._request_get(
+                    "/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice",
+                    "FHKST03010200",
+                    {
+                        "FID_COND_MRKT_DIV_CODE": "J",
+                        "FID_INPUT_ISCD": norm_code,
+                        "FID_INPUT_HOUR_1": cursor_hhmmss,
+                        "FID_PW_DATA_INCU_YN": "N",
+                        "FID_ETC_CLS_CODE": "",
+                    },
+                )
+                chunk = payload.get("output2") or []
+                if not chunk:
+                    break
+                times_in_chunk: list[str] = []
+                for r in chunk:
+                    t_str = str(r.get("stck_cntg_hour") or "").strip()
+                    if len(t_str) == 6 and t_str.isdigit():
+                        times_in_chunk.append(t_str)
+                        if t_str not in seen_times:
+                            seen_times.add(t_str)
+                            all_rows.append(r)
+                if not times_in_chunk or len(chunk) < 25:
+                    break
+                oldest_t = min(times_in_chunk)
+                try:
+                    t_dt = datetime.strptime(oldest_t, "%H%M%S") - timedelta(minutes=1)
+                    if t_dt.hour < 9:
+                        break
+                    cursor_hhmmss = t_dt.strftime("%H%M%S")
+                except ValueError:
+                    break
+        except Exception as e:
+            logger.debug("KIS get_intraday_ohlcv (%s) failed: %s", norm_code, e)
+            return pd.DataFrame(columns=cols)
+
+        records: list[dict[str, Any]] = []
+        for r in all_rows:
+            t_str = str(r.get("stck_cntg_hour") or "").strip()
+            close_p = _safe_num(r.get("stck_prpr"))
+            if len(t_str) != 6 or not t_str.isdigit() or close_p <= 0:
+                continue
+            open_p = _safe_num(r.get("stck_oprc")) or close_p
+            high_p = max(_safe_num(r.get("stck_hgpr")) or close_p, open_p, close_p)
+            low_raw = _safe_num(r.get("stck_lwpr")) or close_p
+            low_p = min(low_raw, open_p, close_p) if low_raw > 0 else min(open_p, close_p)
+            vol = _safe_num(r.get("cntg_vol"))
+            records.append(
+                {
+                    "time": t_str,
+                    "open": open_p,
+                    "high": high_p,
+                    "low": low_p,
+                    "close": close_p,
+                    "volume": vol,
+                    "amount": round(close_p * vol, 2),
+                }
+            )
+        if not records:
+            return pd.DataFrame(columns=cols)
+        df = pd.DataFrame(records).drop_duplicates(subset=["time"]).sort_values("time").reset_index(drop=True)
+        return df

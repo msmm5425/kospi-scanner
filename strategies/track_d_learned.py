@@ -4,7 +4,7 @@ from typing import Any
 
 import pandas as pd
 
-from indicators.technicals import compute_bb_squeeze_percentile
+from indicators.technicals import compute_bb_squeeze_percentile, evaluate_squeeze_and_cvd
 
 _PATTERN_LABELS = {
     "BB_EXTREME_SQUEEZE": "볼린저 극수축 돌파",
@@ -12,7 +12,73 @@ _PATTERN_LABELS = {
     "MA_CONVERGENCE": "이평선 밀집 정배열 발산",
     "GAP_BREAKAWAY": "갭상승 장대돌파",
     "UPPER_SHADOW_ABSORB": "윗꼬리 매물소화 돌파",
+    "DYNAMIC_DNA": "TOP20 발사대 DNA 적응 돌파",
 }
+
+
+def _eval_dynamic_dna_pattern(
+    df: pd.DataFrame,
+    supply: dict[str, Any],
+    dna_formula: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """TOP 20 런치패드 DNA 백분위 공식 기반 동적 백업 패턴 평가."""
+    if not dna_formula or not dna_formula.get("enabled"):
+        return None
+    if df is None or len(df) < 35:
+        return None
+
+    row = df.iloc[-1]
+    prev = df.iloc[-2]
+    close_today = float(row["close"])
+    open_today = float(row["open"])
+    prev_close = float(prev["close"])
+    vol_today = float(row["volume"])
+    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
+
+    req_vol = max(1.5, float(dna_formula.get("launch_vol_min", 1.8)))
+    uwick = float(row.get("upper_wick_ratio", 0.0))
+    short_hi_10 = float(df.iloc[-11:-1]["high"].max())
+    if close_today <= open_today or uwick > 0.44 or vol_ratio < req_vol or close_today < short_hi_10 * 0.985:
+        return None
+
+    pre_bb_width = float(df["bb_width"].iloc[-9:-1].min()) if "bb_width" in df.columns and df["bb_width"].iloc[-9:-1].notna().any() else 12.0
+    v_rec = float(df["volume"].iloc[-6:-1].mean())
+    v_base = float(df["volume"].iloc[-24:-6].mean()) if len(df) >= 25 else v_rec
+    pre_dry = (v_rec / max(v_base, 1e-8))
+    pre_rsi = float(df["rsi6"].iloc[-2]) if "rsi6" in df.columns else 50.0
+    ma20 = float(row["ma20"]) if pd.notna(row.get("ma20")) else close_today
+    dist_ma20 = ((close_today - ma20) / max(ma20, 1e-8)) * 100.0
+
+    checks = [
+        pre_bb_width <= min(25.0, float(dna_formula.get("bb_width_max", 16.0))),
+        pre_dry <= min(0.95, float(dna_formula.get("vol_dry_max", 0.85))),
+        float(dna_formula.get("pre_rsi_min", 25.0)) <= pre_rsi <= min(72.0, float(dna_formula.get("pre_rsi_max", 70.0))),
+        float(dna_formula.get("ma20_1d_dist_min", -4.0)) <= dist_ma20 <= min(18.0, float(dna_formula.get("ma20_1d_dist_max", 12.0))),
+    ]
+    matched_cnt = sum(1 for c in checks if c)
+    if matched_cnt < 3:
+        return None
+
+    sq_cvd = evaluate_squeeze_and_cvd(df)
+    supply_ok = (int(supply.get("frgn_3d", 0)) + int(supply.get("orgn_3d", 0)) > 0) or (int(supply.get("frgn_today", 0)) + int(supply.get("orgn_today", 0)) > 0) or (int(supply.get("total_5d", 0)) > 0)
+    if not (supply_ok or sq_cvd["cvd_absorption"]):
+        return None
+
+    low_5d = float(df.iloc[-6:-1]["low"].min())
+    raw_inval = min(low_5d, close_today - 1.5 * atr14)
+    inval = max(raw_inval, min(float(row["low"]), close_today - atr14))
+    return {
+        "invalidation_raw": round(inval, 2),
+        "metrics": {
+            "dna_matched": matched_cnt,
+            "pre_bb_width": round(pre_bb_width, 2),
+            "pre_vol_dry": round(pre_dry, 2),
+            "vol_ratio_x": round(vol_ratio, 2),
+            "dominant_tag": dna_formula.get("dominant_tag", "TOP20 DNA"),
+        },
+    }
 
 
 def _eval_single_pattern(pat: str, df: pd.DataFrame, supply: dict[str, Any]) -> dict[str, Any] | None:
@@ -83,10 +149,12 @@ def evaluate_track_d(
     df: pd.DataFrame,
     supply: dict[str, Any],
     promoted_patterns: list[str] | None = None,
+    dna_formula: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """자동 학습(AutoLearner)으로 승격된 Track D 신규 패턴만 실전 스캔한다."""
-    patterns = [str(p).upper() for p in (promoted_patterns or []) if str(p).upper() in _PATTERN_LABELS]
-    if not patterns:
+    """자동 학습(AutoLearner)으로 승격된 Track D 신규 패턴 + 동적 TOP20 DNA 공식을 평가한다."""
+    patterns = [str(p).upper() for p in (promoted_patterns or []) if str(p).upper() in _PATTERN_LABELS and str(p).upper() != "DYNAMIC_DNA"]
+    dna_enabled = bool(dna_formula and dna_formula.get("enabled"))
+    if not patterns and not dna_enabled:
         return {
             "track": "TRACK_D",
             "track_label": "Track D (미승격)",
@@ -124,13 +192,29 @@ def evaluate_track_d(
                 "metrics": hit["metrics"],
             }
 
+    if dna_enabled:
+        hit_dna = _eval_dynamic_dna_pattern(df, supply, dna_formula)
+        if hit_dna is not None:
+            dom = str((hit_dna.get("metrics") or {}).get("dominant_tag") or "TOP20 DNA")
+            return {
+                "track": "TRACK_D_DYNAMIC_DNA",
+                "track_label": f"Track D ({dom} · 자동DNA)",
+                "passed": True,
+                "passed_count": 1,
+                "total_checks": 1,
+                "failed_reasons": [],
+                "invalidation_raw": hit_dna["invalidation_raw"],
+                "metrics": hit_dna["metrics"],
+            }
+
+    active_names = [*patterns, *(("DYNAMIC_DNA",) if dna_enabled else ())]
     return {
         "track": "TRACK_D",
         "track_label": "Track D",
         "passed": False,
         "passed_count": 0,
-        "total_checks": len(patterns),
-        "failed_reasons": [f"Track D 승격 패턴({', '.join(patterns)}) 조건 미충족"],
+        "total_checks": max(1, len(active_names)),
+        "failed_reasons": [f"Track D 승격 패턴({', '.join(active_names)}) 조건 미충족"],
         "invalidation_raw": None,
         "metrics": {},
     }

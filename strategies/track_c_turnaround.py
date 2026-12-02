@@ -114,7 +114,9 @@ def evaluate_track_c(
     else:
         invalidation_raw = box_low_10d
 
-    return {
+    invalidation_raw = max(box_low_10d, tight_turnaround_stop) if box_low_10d < max_risk_floor else box_low_10d
+
+    mode1 = {
         "track": "TRACK_C_TURNAROUND",
         "track_label": "Track C (바닥권 수급 매집 전환)",
         "passed": len(failed) == 0,
@@ -123,6 +125,7 @@ def evaluate_track_c(
         "failed_reasons": failed,
         "invalidation_raw": round(invalidation_raw, 2),
         "metrics": {
+            "sub_mode": "MA60_120_TURN",
             "drawdown_ratio_to_120h_pct": round(drawdown_ratio * 100.0, 1),
             "box_range_20d_pct": round(box_range_20 * 100.0, 1),
             "box_low_10d": round(box_low_10d, 2),
@@ -130,5 +133,136 @@ def evaluate_track_c(
             "total_5d": total_5d,
             "breakout_vol_pct": round(vol_ratio * 100.0, 1),
             "crossed_ma": "120MA" if cross_120 else ("60MA" if cross_60 else "NONE"),
+        },
+    }
+    if mode1["passed"]:
+        return mode1
+
+    # 보조 패턴(대장주 심층 Fib 0.45~0.78 N자 눌림 반등): 1파(+15%+) 후 거래량 건조 깊은 되돌림 반등
+    mode2 = _evaluate_fib_pullback_rebound(df, supply)
+    if mode2["passed"]:
+        return mode2
+    if (mode2["passed_count"] / max(1, mode2["total_checks"])) > (mode1["passed_count"] / max(1, mode1["total_checks"])):
+        return mode2
+    return mode1
+
+
+def _evaluate_fib_pullback_rebound(df: pd.DataFrame, supply: dict[str, Any]) -> dict[str, Any]:
+    """1파(+15%+) 상승 후 Fib 0.45~0.78 심층 눌림 + 거래량 건조 + RSI·KDJ·PPO 반등 전환."""
+    total_checks = 4
+    if df is None or len(df) < 50:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (심층 Fib 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["데이터 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "FIB_REBOUND"},
+        }
+
+    row = df.iloc[-1]
+    prev = df.iloc[-2]
+    close_today = float(row["close"])
+    open_today = float(row["open"])
+    vol_today = float(row["volume"])
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    ma60 = float(row["ma60"]) if pd.notna(row.get("ma60")) else 0.0
+    ma120 = float(row["ma120"]) if pd.notna(row.get("ma120")) else 0.0
+
+    highs = df["high"].astype(float)
+    lows = df["low"].astype(float)
+    vols = df["volume"].astype(float)
+
+    win_len = min(len(df) - 4, 45)
+    win_h = highs.iloc[-win_len - 4 : -4]
+    if win_h.empty:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (심층 Fib 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["1파 구간 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "FIB_REBOUND"},
+        }
+
+    peak_rel = int(win_h.values.argmax())
+    peak_abs = (len(df) - win_len - 4) + peak_rel
+    pre_lows = lows.iloc[max(0, peak_abs - 30) : peak_abs]
+    if pre_lows.empty:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (심층 Fib 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["1파 저점 미확인"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "FIB_REBOUND"},
+        }
+
+    swing_high = float(highs.iloc[peak_abs])
+    swing_low = float(pre_lows.min())
+    wave1_gain_pct = ((swing_high - swing_low) / max(swing_low, 1e-8)) * 100.0
+    fib_ret = (swing_high - close_today) / max(swing_high - swing_low, close_today * 0.01)
+
+    failed: list[str] = []
+    if not (wave1_gain_pct >= 15.0 and 0.45 <= fib_ret <= 0.78 and close_today >= swing_low * 1.02):
+        failed.append(f"1파·Fib 눌림 폭 미달 (1파 +{wave1_gain_pct:.0f}%, Fib {fib_ret:.2f})")
+
+    wave1_vols = vols.iloc[max(0, peak_abs - 6) : peak_abs + 1]
+    wave2_vols = vols.iloc[peak_abs + 1 : -1]
+    avg_v1 = float(wave1_vols.mean()) if not wave1_vols.empty else 1.0
+    avg_v2 = float(wave2_vols.mean()) if not wave2_vols.empty else avg_v1
+    dry_ratio = (avg_v2 / max(avg_v1, 1e-8))
+    if not (dry_ratio <= 0.55 and vol_today >= avg_v2 * 1.15 and close_today > open_today and float(row.get("upper_wick_ratio", 0.0)) <= 0.42):
+        failed.append(f"조정 거래량 건조·반등 양봉 미달 ({dry_ratio * 100:.0f}%)")
+
+    rsi6_s = df["rsi6"].astype(float) if "rsi6" in df.columns else pd.Series([50.0] * len(df), index=df.index)
+    kdj_s = df["kdj_j"].astype(float) if "kdj_j" in df.columns else pd.Series([50.0] * len(df), index=df.index)
+    ppo_h = df["ppo_hist"].astype(float) if "ppo_hist" in df.columns else pd.Series([0.0] * len(df), index=df.index)
+    had_flush = (float(rsi6_s.iloc[-6:].min()) <= 44.0) or (float(kdj_s.iloc[-6:].min()) <= 30.0)
+    mom_turn = (
+        float(rsi6_s.iloc[-1]) > float(rsi6_s.iloc[-2])
+        and float(kdj_s.iloc[-1]) > float(kdj_s.iloc[-2])
+        and float(ppo_h.iloc[-1]) >= float(ppo_h.iloc[-2])
+    )
+    ma_support_ok = (ma60 <= 0 or close_today >= ma60 * 0.96) or (ma120 > 0 and close_today >= ma120 * 0.98)
+    if not (had_flush and mom_turn and ma_support_ok):
+        failed.append("RSI·KDJ·PPO 반등 전환 또는 장기선 지지 미충족")
+
+    frgn_3d = int(supply.get("frgn_3d", 0))
+    orgn_3d = int(supply.get("orgn_3d", 0))
+    frgn_today = int(supply.get("frgn_today", 0))
+    orgn_today = int(supply.get("orgn_today", 0))
+    total_5d = int(supply.get("total_5d", 0))
+    supply_ok = (frgn_3d + orgn_3d > 0) or (frgn_today + orgn_today > 0) or (total_5d > 0)
+    if not supply_ok:
+        failed.append("외인·기관 반등 수급 미확인")
+
+    recent_low_4 = float(lows.iloc[-4:].min())
+    max_risk_floor = close_today * (1.0 - settings.track_c_max_risk_pct / 100.0)
+    if recent_low_4 < max_risk_floor:
+        inval = max(recent_low_4, min(float(row["low"]), close_today - atr14))
+    else:
+        inval = recent_low_4
+
+    return {
+        "track": "TRACK_C_TURNAROUND",
+        "track_label": "Track C (심층 Fib 눌림 반등)",
+        "passed": len(failed) == 0,
+        "passed_count": total_checks - len(failed),
+        "total_checks": total_checks,
+        "failed_reasons": failed,
+        "invalidation_raw": round(inval, 2),
+        "metrics": {
+            "sub_mode": "FIB_REBOUND",
+            "anchor_idx": peak_abs,
+            "wave1_gain_pct": round(wave1_gain_pct, 1),
+            "fib_ret": round(fib_ret, 2),
+            "vol_dry_pct": round(dry_ratio * 100.0, 1),
         },
     }

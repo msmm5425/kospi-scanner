@@ -95,7 +95,14 @@ def evaluate_common_gate(
     rs_60 = float(rs_info["rs_60d"])
 
     failed: list[str] = []
-    if eff_tval < min_tval:
+    turn_mc_pct = round((eff_tval / marcap_krw) * 100.0, 2) if marcap_krw > 0 else 0.0
+    turnover_override_ok = (
+        min_trading_val_override is None
+        and marcap_krw > 0
+        and eff_tval >= settings.turnover_exception_abs_floor_krw
+        and turn_mc_pct >= settings.min_turnover_marcap_ratio_pct
+    )
+    if eff_tval < min_tval and not turnover_override_ok:
         failed.append(f"거래대금 부족 ({eff_tval / 1e8:.1f}억 < {min_tval / 1e8:.0f}억)")
     if close_p <= open_p:
         failed.append(f"당일 음봉/도지 (종가 {close_p:,.0f} <= 시가 {open_p:,.0f})")
@@ -114,8 +121,10 @@ def evaluate_common_gate(
     vol_ratio_20d = round((float(row["volume"]) / vol_ma20_ref) * 100.0, 1) if vol_ma20_ref > 0 else 0.0
     atr14_pct = round(float(row["atr14_pct"]), 2) if pd.notna(row.get("atr14_pct")) else 0.0
 
+    rs_only_failed = len(failed) == 1 and str(failed[0]).startswith("상대강도 열위")
     return {
         "passed": len(failed) == 0,
+        "rs_only_failed": rs_only_failed,
         "failed_reasons": failed,
         "market_regime": regime_info["market_regime"],
         "regime_info": regime_info,
@@ -124,6 +133,8 @@ def evaluate_common_gate(
             "chg_pct": round(chg_pct, 2),
             "marcap_uk": round(float(marcap_krw) / 1e8, 1),
             "trading_val_uk": round(eff_tval / 1e8, 1),
+            "turn_mc_pct": turn_mc_pct,
+            "turnover_override_used": bool(eff_tval < min_tval and turnover_override_ok),
             "upper_wick_ratio": round(wick_ratio, 3),
             "disparity_20": round(disp_20, 2),
             "atr14_pct": atr14_pct,

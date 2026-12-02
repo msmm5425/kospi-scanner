@@ -5,7 +5,7 @@ from typing import Any
 import pandas as pd
 
 from config.settings import settings
-from indicators.technicals import compute_vcp_contraction_ratio
+from indicators.technicals import compute_vcp_contraction_ratio, evaluate_squeeze_and_cvd
 
 
 def evaluate_track_a(
@@ -64,11 +64,17 @@ def evaluate_track_a(
     if not trend_aligned:
         failed.append("이동평균 정배열/60MA 추세 미충족")
 
-    # 2. VCP 변동성 수축 (최근 5일 평균 변동폭 <= 직전 20일 평균 기준 비율)
+    # 2. VCP 변동성 수축 OR TTM Squeeze(BB<KC 응축 후 발사)
     avg_5, avg_20, vcp_ratio = compute_vcp_contraction_ratio(df)
-    if vcp_ratio > settings.track_a_vcp_ratio_max:
+    sq_cvd = evaluate_squeeze_and_cvd(df)
+    squeeze_ok = bool(
+        vcp_ratio <= settings.track_a_vcp_ratio_max
+        or sq_cvd["ttm_fired"]
+        or (sq_cvd["was_squeezed"] and vcp_ratio <= 1.0)
+    )
+    if not squeeze_ok:
         failed.append(
-            f"VCP 변동성 수축 미달 ({vcp_ratio * 100:.0f}% > 기준 {settings.track_a_vcp_ratio_max * 100:.0f}%)"
+            f"VCP·TTM 변동성 수축 미달 ({vcp_ratio * 100:.0f}% > 기준 {settings.track_a_vcp_ratio_max * 100:.0f}%)"
         )
 
     # 3. 거래량 고갈 (직전 5일 중 최소 거래량 <= 직전 20일 평균의 기준치 이하)
@@ -94,20 +100,20 @@ def evaluate_track_a(
     if breakout_fails:
         failed.append(" / ".join(breakout_fails))
 
-    # 5. 수급(3일/당일 합산 또는 5일 누적 순매수) + OBV >= OBV_MA5
+    # 5. 수급(3일/당일 합산 또는 5일 누적 순매수) + OBV >= OBV_MA5 또는 일봉 CVD 흡수
     frgn_3d = int(supply.get("frgn_3d", 0))
     orgn_3d = int(supply.get("orgn_3d", 0))
     frgn_today = int(supply.get("frgn_today", 0))
     orgn_today = int(supply.get("orgn_today", 0))
     total_5d = int(supply.get("total_5d", 0))
     supply_ok = (frgn_3d + orgn_3d > 0) or (frgn_today + orgn_today > 0) or (total_5d > 0)
-    obv_ok = obv_today >= obv_ma5
+    obv_ok = (obv_today >= obv_ma5) or bool(sq_cvd["cvd_absorption"])
     if not (supply_ok and obv_ok):
         sup_reasons = []
         if not supply_ok:
             sup_reasons.append("수급 순매수 미달")
         if not obv_ok:
-            sup_reasons.append("OBV < OBV_MA5")
+            sup_reasons.append("OBV·CVD < 기준")
         failed.append(" & ".join(sup_reasons))
 
     # 1R 무효화 기준점: 직전 5일 베이스 저가 또는 1.5*ATR 기준을 쓰되,
@@ -122,9 +128,14 @@ def evaluate_track_a(
     else:
         invalidation_raw = raw_stop
 
+    track_lbl = (
+        "Track A (VCP·TTM 스퀴즈 발사)"
+        if sq_cvd["ttm_fired"]
+        else ("Track A (VCP·CVD 매집 돌파)" if sq_cvd["cvd_absorption"] else "Track A (VCP 타이트 돌파)")
+    )
     return {
         "track": "TRACK_A_VCP",
-        "track_label": "Track A (VCP 타이트 돌파)",
+        "track_label": track_lbl,
         "passed": len(failed) == 0,
         "passed_count": total_checks - len(failed),
         "total_checks": total_checks,
@@ -134,6 +145,10 @@ def evaluate_track_a(
             "vcp_ratio_pct": round(vcp_ratio * 100.0, 1),
             "avg_5d_range_pct": avg_5,
             "avg_20d_range_pct": avg_20,
+            "ttm_fired": sq_cvd["ttm_fired"],
+            "was_squeezed": sq_cvd["was_squeezed"],
+            "cvd_absorption": sq_cvd["cvd_absorption"],
+            "ppo": round(float(row.get("ppo") or 0.0), 2),
             "dry_vol_pct": round(dry_ratio * 100.0, 1),
             "breakout_vol_pct": round(vol_ratio * 100.0, 1),
             "pivot_prox_pct": round(pivot_prox * 100.0, 2),

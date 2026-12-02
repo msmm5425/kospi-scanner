@@ -162,7 +162,7 @@ def _adjust_tracks_and_a_dry(
     main_tracks = ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND")
     active_main_cnt = 0
 
-    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_D"):
+    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP", "TRACK_D"):
         tr_comp = [s for s in effective_completed if _track_group(s.get("track", "")) == tr]
         if len(tr_comp) < 6:
             if tr in main_tracks:
@@ -296,6 +296,171 @@ def _update_track_d_promotions(
     profile["demoted_track_d_until"] = demoted_until
 
 
+def _decay_weight(date_str: str, as_of_date: str, half_life_days: float = 14.0) -> float:
+    try:
+        d_item = datetime.strptime(str(date_str), "%Y-%m-%d").date()
+        d_ref = datetime.strptime(str(as_of_date), "%Y-%m-%d").date()
+        age_days = max(0, (d_ref - d_item).days)
+        return float(0.5 ** (age_days / max(1.0, half_life_days)))
+    except ValueError:
+        return 0.5
+
+
+def _weighted_quantile(values: list[float], weights: list[float], q: float) -> float:
+    if not values:
+        return 0.0
+    if len(values) == 1:
+        return float(values[0])
+    pairs = sorted(zip(values, weights), key=lambda x: x[0])
+    total_w = sum(max(1e-6, w) for _, w in pairs)
+    target = max(0.0, min(1.0, q)) * total_w
+    cum = 0.0
+    for i, (val, w) in enumerate(pairs):
+        eff_w = max(1e-6, w)
+        mid = cum + eff_w * 0.5
+        if i == 0 and target <= mid:
+            return float(val)
+        cum += eff_w
+        if i + 1 < len(pairs):
+            next_val, next_w = pairs[i + 1]
+            next_mid = cum + max(1e-6, next_w) * 0.5
+            if target <= next_mid:
+                span = max(1e-9, next_mid - mid)
+                alpha = (target - mid) / span
+                return float(val + alpha * (next_val - val))
+    return float(pairs[-1][0])
+
+
+def _update_dynamic_dna_formula(
+    patterns: list[dict[str, Any]],
+    profile: dict[str, Any],
+    as_of_date: str,
+    adjustments: list[str],
+) -> None:
+    """TOP 20 급등주 런치패드 DNA(미스 2x 가중 + 14일 반감기)로 Track D 동적 공식을 산출한다."""
+    ref_dt = datetime.strptime(as_of_date, "%Y-%m-%d").date()
+    cutoff_30d = (ref_dt - timedelta(days=30)).strftime("%Y-%m-%d")
+    prev_dna = dict(profile.get("dynamic_dna_formula") or {})
+    was_enabled = bool(prev_dna.get("enabled", False))
+
+    vols: list[float] = []
+    bbws: list[float] = []
+    drys: list[float] = []
+    rsis: list[float] = []
+    dists: list[float] = []
+    ws: list[float] = []
+    tag_counts: Counter[str] = Counter()
+    missed_cnt = 0
+
+    for entry in patterns:
+        dt = str(entry.get("date") or "")
+        if dt < cutoff_30d:
+            continue
+        dna = entry.get("dna")
+        if not isinstance(dna, dict):
+            continue
+        try:
+            lv = float(dna["launch_vol_x"])
+            bbw = float(dna["pre_bb_width"])
+            dry = float(dna["pre_dry"])
+            rsi = float(dna["pre_rsi"])
+            dist = float(dna["dist_ma20"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        is_missed = bool(dna.get("missed", False))
+        if is_missed:
+            missed_cnt += 1
+        w = _decay_weight(dt, as_of_date, half_life_days=14.0) * (2.0 if is_missed else 1.0)
+        vols.append(lv)
+        bbws.append(bbw)
+        drys.append(dry)
+        rsis.append(rsi)
+        dists.append(dist)
+        ws.append(w)
+        for t in entry.get("tags") or []:
+            tag_counts[str(t)] += 1
+
+    if len(ws) < 5:
+        profile["dynamic_dna_formula"] = {
+            "enabled": False,
+            "sample_count": len(ws),
+            "missed_count": missed_cnt,
+            "updated_date": as_of_date,
+        }
+        return
+
+    launch_vol_min = _clamp(_weighted_quantile(vols, ws, 0.25), 1.5, 3.0)
+    bb_width_max = _clamp(_weighted_quantile(bbws, ws, 0.80), 8.0, 24.0)
+    vol_dry_max = _clamp(_weighted_quantile(drys, ws, 0.80), 0.55, 0.95)
+    pre_rsi_min = _clamp(_weighted_quantile(rsis, ws, 0.15), 25.0, 55.0, digits=1)
+    pre_rsi_max = _clamp(_weighted_quantile(rsis, ws, 0.85), max(pre_rsi_min + 10.0, 55.0), 72.0, digits=1)
+    ma20_min = _clamp(_weighted_quantile(dists, ws, 0.15), -4.0, 4.0, digits=1)
+    ma20_max = _clamp(_weighted_quantile(dists, ws, 0.85), max(ma20_min + 4.0, 6.0), 18.0, digits=1)
+    dom_tag = tag_counts.most_common(1)[0][0] if tag_counts else "TOP20 DNA"
+
+    new_dna = {
+        "enabled": True,
+        "sample_count": len(ws),
+        "missed_count": missed_cnt,
+        "launch_vol_min": launch_vol_min,
+        "bb_width_max": bb_width_max,
+        "vol_dry_max": vol_dry_max,
+        "pre_rsi_min": pre_rsi_min,
+        "pre_rsi_max": pre_rsi_max,
+        "ma20_1d_dist_min": ma20_min,
+        "ma20_1d_dist_max": ma20_max,
+        "dominant_tag": dom_tag,
+        "updated_date": as_of_date,
+    }
+    profile["dynamic_dna_formula"] = new_dna
+    if not was_enabled:
+        adjustments.append(
+            f"TOP20 동적 DNA 공식 가동 ({len(ws)}표본/미스{missed_cnt}, BB폭<={bb_width_max:.1f}%·거래량>={launch_vol_min:.1f}x)"
+        )
+
+
+def _update_toxic_patterns_bayesian(
+    effective_completed: list[dict[str, Any]],
+    as_of_date: str,
+    profile: dict[str, Any],
+    adjustments: list[str],
+) -> None:
+    """14일 반감기 + 베이지안 스무딩(사전손실 50%)으로 저성과 트랙/국면 독성패턴을 탐지한다."""
+    prev_toxic = dict(profile.get("toxic_patterns") or {})
+    groups: dict[str, dict[str, float]] = {}
+
+    for sig in effective_completed:
+        tr_group = _track_group(str(sig.get("track") or ""))
+        regime = str((sig.get("snapshot") or {}).get("market_regime") or "NORMAL").upper()
+        key = f"{tr_group}|{regime}"
+        w = _decay_weight(str(sig.get("signal_date") or as_of_date), as_of_date, half_life_days=14.0)
+        lost = 0.0 if _is_winner(sig) else 1.0
+        bucket = groups.setdefault(key, {"count": 0.0, "eff_n": 0.0, "eff_losses": 0.0})
+        bucket["count"] += 1.0
+        bucket["eff_n"] += w
+        bucket["eff_losses"] += w * lost
+
+    prior_strength = 5.0
+    prior_loss = 2.5
+    next_toxic: dict[str, Any] = {}
+    for key, g in groups.items():
+        eff_n = g["eff_n"]
+        smoothed_loss_rate = (g["eff_losses"] + prior_loss) / (eff_n + prior_strength)
+        blocked = bool(eff_n >= 8.0 and smoothed_loss_rate >= 0.72)
+        reason = f"손실률 {smoothed_loss_rate * 100:.0f}% (유효표본 {eff_n:.1f})"
+        next_toxic[key] = {
+            "count": int(g["count"]),
+            "eff_n": round(eff_n, 2),
+            "smoothed_loss_rate": round(smoothed_loss_rate, 3),
+            "blocked": blocked,
+            "reason": reason,
+        }
+        if blocked and not (prev_toxic.get(key) or {}).get("blocked"):
+            adjustments.append(f"베이지안 독성패턴 차단 [{key}] ({reason})")
+
+    profile["toxic_patterns"] = next_toxic
+
+
 def _update_phase4_policy(
     effective_completed: list[dict[str, Any]],
     profile: dict[str, Any],
@@ -317,7 +482,7 @@ def _update_phase4_policy(
     default_sl = _clamp(raw_sl, -6.5, -3.0)
 
     sl_by_track: dict[str, float] = {}
-    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_D"):
+    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP", "TRACK_D"):
         tr_win_maes = [
             float((s.get("tracking") or {}).get("mae_pct", 0.0))
             for s in winners
@@ -417,6 +582,18 @@ def run_auto_learning(
         as_of_date=eff_date,
         adjustments=adjustments,
     )
+    _update_dynamic_dna_formula(
+        patterns=pattern_doc.get("patterns") or [],
+        profile=profile,
+        as_of_date=eff_date,
+        adjustments=adjustments,
+    )
+    _update_toxic_patterns_bayesian(
+        effective_completed=effective_completed,
+        as_of_date=eff_date,
+        profile=profile,
+        adjustments=adjustments,
+    )
 
     win_3r_rate = (
         round(
@@ -460,6 +637,7 @@ def run_auto_learning(
         "win_3r_rate": win_3r_rate,
         "avg_mfe": avg_mfe,
         "promoted_track_d": list(profile.get("promoted_track_d_patterns") or []),
+        "dynamic_dna_enabled": bool((profile.get("dynamic_dna_formula") or {}).get("enabled")),
         "phase4_active": bool((profile.get("phase4_policy") or {}).get("phase4_active")),
         "adjustments": adjustments,
     }
@@ -486,6 +664,8 @@ def run_auto_learning(
         "avg_mfe": avg_mfe,
         "adjustments": adjustments,
         "promoted_track_d_patterns": profile["promoted_track_d_patterns"],
+        "dynamic_dna_formula": profile.get("dynamic_dna_formula") or {},
+        "toxic_patterns": profile.get("toxic_patterns") or {},
         "phase4_policy": profile["phase4_policy"],
         "just_activated_phase4": just_activated_phase4,
         "adaptive_params": profile["adaptive_params"],

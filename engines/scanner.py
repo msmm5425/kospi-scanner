@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, settings
-from indicators.technicals import compute_indicators
+from indicators.technicals import compute_indicators, evaluate_intraday_confirmation, evaluate_weekly_mtf
 from notify.telegram_bot import TelegramNotifier
 from providers.base import MarketDataProvider, get_market_index_ohlcv
 from risk.krx_tick import round_to_tick
@@ -20,6 +20,7 @@ from strategies.track_a_vcp import evaluate_track_a
 from strategies.track_b_pullback import evaluate_track_b
 from strategies.track_c_turnaround import evaluate_track_c
 from strategies.track_d_learned import evaluate_track_d
+from strategies.track_e_sfp import evaluate_track_e
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,7 @@ _TRACK_SHORT_SUFFIX = {
     "TRACK_A_VCP": "A",
     "TRACK_B_PULLBACK": "B",
     "TRACK_C_TURNAROUND": "C",
+    "TRACK_E_SFP": "E",
 }
 
 
@@ -35,13 +37,23 @@ def _evaluate_priority_tracks(
     supply: dict[str, Any],
     adaptive_params: dict[str, Any] | None = None,
     promoted_track_d: list[str] | None = None,
+    dna_formula: dict[str, Any] | None = None,
+    allow_floor_reversal: bool = False,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
-    """우선순위 Track A -> B -> C -> D(자동승격) 순서대로 평가해 첫 통과 트랙 반환."""
+    """우선순위 Track A -> B -> C -> E -> D 순서대로 평가해 첫 통과 트랙 반환."""
     adaptive = adaptive_params or {}
     disabled = {str(t).upper() for t in (adaptive.get("disabled_tracks") or [])}
     dry_max = adaptive.get("track_a_dry_vol_ratio_max")
 
     diagnostics: list[dict[str, Any]] = []
+    if allow_floor_reversal:
+        if "TRACK_E_SFP" not in disabled:
+            res_e = evaluate_track_e(df_ind, supply)
+            diagnostics.append(res_e)
+            if res_e["passed"]:
+                return res_e, diagnostics
+        return None, diagnostics
+
     if "TRACK_A_VCP" not in disabled:
         res_a = evaluate_track_a(df_ind, supply, dry_vol_ratio_max=dry_max)
         diagnostics.append(res_a)
@@ -57,8 +69,13 @@ def _evaluate_priority_tracks(
         diagnostics.append(res_c)
         if res_c["passed"]:
             return res_c, diagnostics
-    if promoted_track_d:
-        res_d = evaluate_track_d(df_ind, supply, promoted_patterns=promoted_track_d)
+    if "TRACK_E_SFP" not in disabled:
+        res_e = evaluate_track_e(df_ind, supply)
+        diagnostics.append(res_e)
+        if res_e["passed"]:
+            return res_e, diagnostics
+    if promoted_track_d or (dna_formula and dna_formula.get("enabled")):
+        res_d = evaluate_track_d(df_ind, supply, promoted_patterns=promoted_track_d, dna_formula=dna_formula)
         diagnostics.append(res_d)
         if res_d["passed"]:
             return res_d, diagnostics
@@ -78,6 +95,7 @@ def _build_signal_record(
     learning_profile: dict[str, Any] | None = None,
     session_info: dict[str, Any] | None = None,
     market: str = "KOSPI",
+    mtf_info: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     track_code = track_res["track"]
     suffix = "D" if track_code.startswith("TRACK_D") else _TRACK_SHORT_SUFFIX.get(track_code, "X")
@@ -87,6 +105,7 @@ def _build_signal_record(
     last_obv_ma5 = float(df_ind["obv_ma5"].iloc[-1])
     sess = dict(session_info or {"session": "REGULAR"})
     mkt_norm = str(market or "KOSPI").upper()
+    mtf = dict(mtf_info or {})
 
     record: dict[str, Any] = {
         "signal_id": sig_id,
@@ -115,11 +134,19 @@ def _build_signal_record(
             "chg_pct": gate_res["metrics"]["chg_pct"],
             "marcap_uk": gate_res["metrics"]["marcap_uk"],
             "trading_val_uk": gate_res["metrics"]["trading_val_uk"],
+            "turn_mc_pct": gate_res["metrics"].get("turn_mc_pct", 0.0),
+            "turnover_override_used": bool(gate_res["metrics"].get("turnover_override_used", False)),
             "atr14_pct": gate_res["metrics"]["atr14_pct"],
             "rs_20d_diff": gate_res["metrics"]["rs_20d_diff"],
             "rs_60d_diff": gate_res["metrics"]["rs_60d_diff"],
             "vol_ratio_20d": gate_res["metrics"]["vol_ratio_20d"],
             "upper_wick_ratio": gate_res["metrics"]["upper_wick_ratio"],
+            "ppo_1d": round(float(df_ind["ppo"].iloc[-1]), 2) if "ppo" in df_ind.columns else 0.0,
+            "ppo_1w": round(float(mtf.get("ppo_1w", 0.0)), 2),
+            "weekly_tag": str(mtf.get("weekly_tag") or ""),
+            "mtf_status": str(mtf.get("mtf_status") or sess.get("mtf_status") or ""),
+            "intraday_vwap_ok": mtf.get("intraday_vwap_ok"),
+            "intraday_mss_5m_ok": mtf.get("intraday_mss_5m_ok"),
             "frgn_today": int(supply.get("frgn_today", 0)),
             "orgn_today": int(supply.get("orgn_today", 0)),
             "frgn_3d": int(supply.get("frgn_3d", 0)),
@@ -187,6 +214,8 @@ def run_scan(
     learning_profile = learning_profile_override or store.load_learning_profile()
     adaptive = learning_profile.get("adaptive_params") or {}
     promoted_track_d = learning_profile.get("promoted_track_d_patterns") or []
+    dynamic_dna_formula = learning_profile.get("dynamic_dna_formula") or {}
+    toxic_patterns = learning_profile.get("toxic_patterns") or {}
 
     universe = provider.get_universe()
     markets_in_universe = {str(u.get("market") or "KOSPI").upper() for u in universe} or {"KOSPI"}
@@ -238,9 +267,17 @@ def run_scan(
         u_tval = float(item.get("trading_val", 0.0))
         u_chg = float(item.get("chg_pct", 0.0))
 
-        # 유니버스 스냅샷 단계 사전 가지치기 (불필요한 API 호출 절감)
-        tval_floor = item_min_tval * (0.85 if session_type == "AFTERMARKET" else 0.5)
-        if u_tval > 0 and u_tval < tval_floor:
+        # 유니버스 스냅샷 단계 사전 가지치기 (시총 대비 회전율 예외 포함, 불필요한 API 호출 절감)
+        u_turn_mc_pct = (u_tval / marcap) * 100.0 if (u_tval > 0 and marcap > 0) else 0.0
+        tval_mult = 0.85 if session_type == "AFTERMARKET" else 0.5
+        pre_turn_ok = (
+            min_trading_val_override is None
+            and marcap > 0
+            and u_tval >= (settings.turnover_exception_abs_floor_krw * tval_mult)
+            and u_turn_mc_pct >= (settings.min_turnover_marcap_ratio_pct * 0.85)
+        )
+        tval_floor = item_min_tval * tval_mult
+        if u_tval > 0 and u_tval < tval_floor and not pre_turn_ok:
             stats["pre_filtered_out"] += 1
             continue
         if session_type == "AFTERMARKET" and u_chg != 0.0 and (
@@ -269,6 +306,7 @@ def run_scan(
                 "name": name,
                 "market": item_market,
                 "eff_min_tval": item_min_tval,
+                "using_default_tval": min_trading_val_override is None,
                 "marcap": marcap,
                 "u_tval": u_tval,
                 "u_price": float(item.get("price") or 0.0),
@@ -296,7 +334,14 @@ def run_scan(
             s_open = float(safety.get("open") or 0.0)
             s_high = float(safety.get("high") or 0.0)
             s_low = float(safety.get("low") or 0.0)
-            if s_tval > 0 and s_tval < (cand_min_tval * 0.95):
+            s_turn_mc_pct = (s_tval / marcap) * 100.0 if (s_tval > 0 and marcap > 0) else 0.0
+            s_turn_ok = (
+                cand.get("using_default_tval", True)
+                and marcap > 0
+                and s_tval >= (settings.turnover_exception_abs_floor_krw * 0.95)
+                and s_turn_mc_pct >= (settings.min_turnover_marcap_ratio_pct * 0.95)
+            )
+            if s_tval > 0 and s_tval < (cand_min_tval * 0.95) and not s_turn_ok:
                 return {"outcome": "gate_rejected"}
             if s_chg != 0.0 and (s_chg < (settings.min_chg_pct - 0.15) or s_chg > (settings.max_chg_pct + 0.15)):
                 return {"outcome": "gate_rejected"}
@@ -349,12 +394,13 @@ def run_scan(
             trading_val=eval_tval,
             marcap_krw=marcap,
             now_kst=eff_now,
-            min_trading_val_override=cand_min_tval,
+            min_trading_val_override=None if cand.get("using_default_tval", True) else cand_min_tval,
             max_upper_wick_override=adaptive.get("max_upper_wick_ratio"),
             max_disparity_override=adaptive.get("max_disparity_20_pct"),
             market=item_market,
         )
-        if not gate_res["passed"]:
+        rs_only_failed = bool(gate_res.get("rs_only_failed", False))
+        if not gate_res["passed"] and not rs_only_failed:
             return {"outcome": "gate_rejected"}
 
         supply = provider.get_investor_supply(code, days=settings.supply_days)
@@ -363,7 +409,11 @@ def run_scan(
             supply,
             adaptive_params=adaptive,
             promoted_track_d=promoted_track_d,
+            dna_formula=dynamic_dna_formula,
+            allow_floor_reversal=rs_only_failed,
         )
+        if rs_only_failed and (passed_track is None or passed_track["track"] != "TRACK_E_SFP"):
+            return {"outcome": "gate_rejected"}
         if passed_track is None:
             best_diag = max(
                 track_diags,
@@ -388,7 +438,42 @@ def run_scan(
                 }
             return {"outcome": "strategy_rejected", "near_miss": near_item}
 
+        weekly_mtf = evaluate_weekly_mtf(df_ind, track=passed_track["track"])
+        if not weekly_mtf.get("allow", True):
+            return {
+                "outcome": "strategy_rejected",
+                "near_miss": {
+                    "code": code,
+                    "name": name,
+                    "market": item_market,
+                    "price": int(round(entry_price)),
+                    "chg_pct": gate_res["metrics"]["chg_pct"],
+                    "track": passed_track.get("track_label") or passed_track["track"],
+                    "passed_count": int(passed_track.get("passed_count", 0)),
+                    "total_checks": int(passed_track.get("total_checks", 1)),
+                    "reasons": [f"주봉 MTF 차단: {weekly_mtf.get('block_reason') or '주봉 과열/급락'}"],
+                },
+            }
+
         tr_group = "TRACK_D" if passed_track["track"].startswith("TRACK_D") else passed_track["track"]
+        toxic_key = f"{tr_group}|{gate_res['market_regime']}"
+        toxic_meta = toxic_patterns.get(toxic_key) or toxic_patterns.get(tr_group)
+        if toxic_meta and toxic_meta.get("blocked"):
+            return {
+                "outcome": "strategy_rejected",
+                "near_miss": {
+                    "code": code,
+                    "name": name,
+                    "market": item_market,
+                    "price": int(round(entry_price)),
+                    "chg_pct": gate_res["metrics"]["chg_pct"],
+                    "track": passed_track.get("track_label") or passed_track["track"],
+                    "passed_count": int(passed_track.get("passed_count", 0)),
+                    "total_checks": int(passed_track.get("total_checks", 1)),
+                    "reasons": [f"베이지안 독성패턴 차단 ({toxic_meta.get('reason') or toxic_key})"],
+                },
+            }
+
         t_risk_mult = float((adaptive.get("track_risk_mult") or {}).get(tr_group, 1.0))
         base_min_rr = float(adaptive.get("min_projected_rr", settings.min_projected_rr))
         if gate_res["market_regime"] == "WEAK":
@@ -464,6 +549,46 @@ def run_scan(
                         },
                     }
 
+        # 최종 후보(전략+주봉+R:R 통과)에 한해 1분봉->5분봉 MSS 및 장중 VWAP 하위프레임 검증
+        if session_type in {"REGULAR", "AFTERMARKET"}:
+            target_hhmmss = eff_now.strftime("%H%M%S") if session_type == "REGULAR" else "153000"
+            df_1m = provider.get_intraday_ohlcv(code, target_hhmmss=target_hhmmss, max_pages=3)
+            intraday_res = evaluate_intraday_confirmation(df_1m)
+            if not intraday_res.get("passed", True):
+                return {
+                    "outcome": "rr_rejected",
+                    "rr_rejection": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "track": passed_track["track"],
+                        "reason": f"하위프레임 이탈 ({intraday_res.get('reason') or '5m MSS/VWAP 미충족'})",
+                        "risk_pct": rr_res["risk_pct"],
+                        "clear_upside_pct": rr_res["clear_upside_pct"],
+                        "projected_rr": rr_res["projected_rr"],
+                    },
+                }
+        else:
+            intraday_res = {
+                "available": False,
+                "passed": True,
+                "vwap_ok": None,
+                "mss_5m_ok": None,
+                "vwap_price": 0.0,
+                "reason": "프리장(전일 기준)",
+                "status_tag": "1W·1D검증(프리장)",
+            }
+
+        mtf_parts = [p for p in (weekly_mtf.get("weekly_tag"), intraday_res.get("status_tag")) if p]
+        mtf_info = {
+            "ppo_1w": weekly_mtf.get("ppo_1w", 0.0),
+            "weekly_tag": weekly_mtf.get("weekly_tag", ""),
+            "mtf_status": " | ".join(mtf_parts),
+            "intraday_vwap_ok": intraday_res.get("vwap_ok"),
+            "intraday_mss_5m_ok": intraday_res.get("mss_5m_ok"),
+        }
+        session_info["mtf_status"] = mtf_info["mtf_status"]
+
         sig = _build_signal_record(
             signal_date=signal_date,
             code=code,
@@ -477,6 +602,7 @@ def run_scan(
             learning_profile=learning_profile,
             session_info=session_info,
             market=item_market,
+            mtf_info=mtf_info,
         )
         return {"outcome": "matched", "signal": sig}
 
@@ -553,6 +679,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         self._index_cache: dict[str, tuple[float, Any]] = {}
         self._ohlcv_cache: dict[str, tuple[float, Any]] = {}
         self._supply_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._intraday_cache: dict[str, tuple[float, Any]] = {}
 
     def _maybe_reset_on_transition(self, eff_now: datetime) -> None:
         curr_date = eff_now.strftime("%Y-%m-%d")
@@ -562,6 +689,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
                 self._index_cache.clear()
                 self._ohlcv_cache.clear()
                 self._supply_cache.clear()
+                self._intraday_cache.clear()
                 self._last_date = curr_date
                 self._last_session = curr_sess
 
@@ -619,6 +747,18 @@ class _LoopSessionCacheProvider(MarketDataProvider):
 
     def get_session_quote(self, code: str, session: str = "REGULAR"):
         return self._inner.get_session_quote(code, session=session)
+
+    def get_intraday_ohlcv(self, code: str, target_hhmmss: str | None = None, max_pages: int = 3):
+        now_ts = time.time()
+        ttl = 120.0 if self._last_session == "REGULAR" else 1800.0
+        with self._lock:
+            cached = self._intraday_cache.get(code)
+            if cached and (now_ts - cached[0]) < ttl:
+                return cached[1].copy()
+        df = self._inner.get_intraday_ohlcv(code, target_hhmmss=target_hhmmss, max_pages=max_pages)
+        with self._lock:
+            self._intraday_cache[code] = (now_ts, df)
+        return df.copy()
 
 
 def _git_sync_pull() -> None:

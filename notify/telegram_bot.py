@@ -27,12 +27,14 @@ def format_signal_message(signal: dict[str, Any]) -> str:
 
     chg_pct = float(snap.get("chg_pct") or 0.0)
     marcap_uk = float(snap.get("marcap_uk") or 0.0)
+    turn_mc_pct = float(snap.get("turn_mc_pct") or 0.0)
     vol_ratio = float(snap.get("vol_ratio_20d") or 0.0)
     rs_20 = float(snap.get("rs_20d_diff") or 0.0)
     frgn_3d = int(snap.get("frgn_3d") or 0)
     orgn_3d = int(snap.get("orgn_3d") or 0)
     obv_trend = str(snap.get("obv_trend") or "우상향")
     atr14_pct = float(snap.get("atr14_pct") or 0.0)
+    mtf_status = str(snap.get("mtf_status") or (signal.get("session_info") or {}).get("mtf_status") or "")
 
     inval_p = int(round(float(rr.get("invalidation_ref_price") or 0)))
     risk_pct = float(rr.get("risk_pct") or 0.0)
@@ -73,6 +75,9 @@ def format_signal_message(signal: dict[str, Any]) -> str:
                 f"(정규장 대비 {float(ext_gap or 0.0):+.2f}% | 유동성 주의)\n"
             )
 
+    turn_part = f" | 시총회전율 {turn_mc_pct:.1f}%" if turn_mc_pct > 0 else ""
+    mtf_line = f"▪ MTF 검증: {mtf_status}\n" if mtf_status else ""
+
     entry_band_line = (
         f"• 정규장 유효 진입 구간: {entry_p:,}원 ~ {max_entry_p:,}원 "
         f"({max_entry_p:,}원 초과 갭 시 패스)\n"
@@ -103,8 +108,9 @@ def format_signal_message(signal: dict[str, Any]) -> str:
         f"{weak_banner}"
         f"{header_badge}\n"
         f"▪ 트랙: {track_label} | {session_line}\n"
-        f"▪ 정규장 기준가: {entry_p:,}원 ({chg_pct:+.1f}%) | 시총: {marcap_uk:,.0f}억\n"
+        f"▪ 정규장 기준가: {entry_p:,}원 ({chg_pct:+.1f}%) | 시총: {marcap_uk:,.0f}억{turn_part}\n"
         f"{ext_line}"
+        f"{mtf_line}"
         f"▪ 거래량: 20일 평균 대비 {vol_ratio:.0f}% | RS(20일): 지수 대비 {rs_20:+.1f}%\n"
         f"▪ 3일 수급: 외인 {frgn_3d:+,}주 / 기관 {orgn_3d:+,}주 (OBV {obv_trend})\n\n"
         f"{rr_section}"
@@ -158,6 +164,12 @@ def format_top20_analysis_message(
         promo = learning_result.get("promoted_track_d_patterns") or []
         if promo:
             lines.append(f"• 활성 Track D: {', '.join(promo)}")
+        dna_f = learning_result.get("dynamic_dna_formula") or {}
+        if dna_f.get("enabled"):
+            lines.append(
+                f"• TOP20 동적 DNA: BB폭<={dna_f.get('bb_width_max', 0):.1f}% · "
+                f"거래량>={dna_f.get('launch_vol_min', 0):.1f}x ({dna_f.get('sample_count', 0)}표본)"
+            )
         adjs = learning_result.get("adjustments") or []
         if adjs:
             lines.append("• 오늘의 자동 보정: " + " / ".join(adjs[:3]))
@@ -186,6 +198,7 @@ def format_weekly_report_message(report: dict[str, Any]) -> str:
         ("TRACK_A_VCP", "Track A"),
         ("TRACK_B_PULLBACK", "Track B"),
         ("TRACK_C_TURNAROUND", "Track C"),
+        ("TRACK_E_SFP", "Track E(SFP)"),
         ("TRACK_D", "Track D(자동)"),
     ):
         st = (report.get("track_stats") or {}).get(tr) or {}
@@ -228,6 +241,7 @@ def format_weekly_report_message(report: dict[str, Any]) -> str:
     lp = report.get("learning_profile") or {}
     ap = lp.get("adaptive_params") or {}
     promo_d = lp.get("promoted_track_d_patterns") or []
+    dna_lp = lp.get("dynamic_dna_formula") or {}
     if ap:
         lines.append(
             f"▪ 자동 보정 파라미터 ({lp.get('learning_days', 0)}일차): "
@@ -237,6 +251,11 @@ def format_weekly_report_message(report: dict[str, Any]) -> str:
         )
     if promo_d:
         lines.append(f"▪ 실전 투입 중 Track D: {', '.join(promo_d)}")
+    if dna_lp.get("enabled"):
+        lines.append(
+            f"▪ TOP20 동적 DNA 공식 활성: BB폭<={dna_lp.get('bb_width_max', 0):.1f}% · "
+            f"거래량>={dna_lp.get('launch_vol_min', 0):.1f}x ({dna_lp.get('sample_count', 0)}표본)"
+        )
 
     return "\n".join(lines)
 

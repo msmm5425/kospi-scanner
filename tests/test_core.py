@@ -1801,3 +1801,450 @@ def test_backup_cron_idempotency_and_closing_briefing_isolation(tmp_path) -> Non
     )
     assert brief["already_sent"] is False
     assert (len(brief["qualified"]) + len(brief["invalidated"])) == 1
+
+
+
+def test_turnover_exception_and_top20_live_cutoff_alignment(tmp_path) -> None:
+    from strategies.common_gate import evaluate_common_gate
+
+    dates = _trading_dates(160, end="2026-11-27")
+    idx_df = _make_index_df(dates, weak=False)
+    sup_good = {
+        "frgn_today": 10_000,
+        "orgn_today": 15_000,
+        "frgn_3d": 40_000,
+        "orgn_3d": 30_000,
+        "total_5d": 90_000,
+        "pos_days_5d": 4,
+        "intraday_pending": False,
+    }
+    now_aft = datetime(2026, 11, 27, 15, 45, tzinfo=KST)
+
+    # 1) 시총 800억 · 거래대금 12억 -> 회전율 1.50% >= 1.2% & >= 8억 예외로 코스피 15억/코스닥 30억 미만도 통과
+    df_small = _make_track_a_vcp_df(dates).copy()
+    df_small.loc[len(df_small) - 1, "amount"] = 1_200_000_000.0
+    gate_pass = evaluate_common_gate(
+        df=compute_indicators(df_small),
+        index_df=idx_df,
+        trading_val=1_200_000_000.0,
+        marcap_krw=80_000_000_000.0,
+        now_kst=now_aft,
+        min_trading_val_override=None,
+        market="KOSPI",
+    )
+    assert gate_pass["passed"] is True
+    assert gate_pass["metrics"]["turnover_override_used"] is True
+    assert gate_pass["metrics"]["turn_mc_pct"] == 1.5
+
+    # 2) 시총 2,000억 · 거래대금 12억 (회전율 0.60% < 1.2%) -> 차단
+    gate_low_turn = evaluate_common_gate(
+        df=compute_indicators(df_small),
+        index_df=idx_df,
+        trading_val=1_200_000_000.0,
+        marcap_krw=200_000_000_000.0,
+        now_kst=now_aft,
+        min_trading_val_override=None,
+        market="KOSPI",
+    )
+    assert gate_low_turn["passed"] is False
+
+    # 3) 시총 400억 · 거래대금 6억 (회전율 1.5%여도 8억 하한 미달) -> 차단
+    df_micro = df_small.copy()
+    df_micro.loc[len(df_micro) - 1, "amount"] = 600_000_000.0
+    gate_floor = evaluate_common_gate(
+        df=compute_indicators(df_micro),
+        index_df=idx_df,
+        trading_val=600_000_000.0,
+        marcap_krw=40_000_000_000.0,
+        now_kst=now_aft,
+        min_trading_val_override=None,
+        market="KOSPI",
+    )
+    assert gate_floor["passed"] is False
+
+    # run_scan 통합 검증 (소형주 고회전 통과 vs 대형 저회전 탈락)
+    universe = [
+        {
+            "code": "200010",
+            "name": "소형고회전",
+            "market": "KOSPI",
+            "marcap": 80_000_000_000,
+            "trading_val": 1_200_000_000,
+            "price": float(df_small.iloc[-1]["close"]),
+            "chg_pct": 4.2,
+        },
+        {
+            "code": "200020",
+            "name": "중형저회전",
+            "market": "KOSPI",
+            "marcap": 200_000_000_000,
+            "trading_val": 1_200_000_000,
+            "price": float(df_small.iloc[-1]["close"]),
+            "chg_pct": 4.2,
+        },
+        {
+            "code": "200030",
+            "name": "초소형하한미달",
+            "market": "KOSPI",
+            "marcap": 40_000_000_000,
+            "trading_val": 600_000_000,
+            "price": float(df_micro.iloc[-1]["close"]),
+            "chg_pct": 4.2,
+        },
+    ]
+    prov = MockProvider(
+        universe=universe,
+        ohlcv_map={"200010": df_small, "200020": df_small, "200030": df_micro},
+        supply_map={"200010": sup_good, "200020": sup_good, "200030": sup_good},
+        index_df=idx_df,
+    )
+    store = StorageRepo(data_dir=tmp_path)
+    scan_res = run_scan(provider=prov, storage=store, now_kst=now_aft, send_notifications=False)
+    captured_codes = {s["code"] for s in scan_res["signals"]}
+    assert captured_codes == {"200010"}
+    assert scan_res["signals"][0]["snapshot"]["turnover_override_used"] is True
+    assert "시총회전율 1.5%" in format_signal_message(scan_res["signals"][0])
+
+    # 4) TOP 20 역산이 실전 기준(KOSPI 15억)을 따라 18.3억 코스피 종목에 '거래대금 부족' 오진을 내지 않음
+    df_top20 = df_small.copy()
+    df_top20.loc[len(df_top20) - 2, "amount"] = 1_830_000_000.0
+    prov_top = MockProvider(
+        universe=[],
+        ohlcv_map={"200999": df_top20},
+        supply_map={"200999": {"frgn_today": -100, "orgn_today": -100, "frgn_3d": -100, "orgn_3d": -100, "total_5d": -200, "pos_days_5d": 0}},
+        index_df=idx_df,
+        top_gainers=[{"code": "200999", "name": "실전유동성일치", "market": "KOSPI", "chg_pct": 22.0, "trading_val": 1_830_000_000, "marcap": 500_000_000_000}],
+    )
+    top20_res = analyze_top20(provider=prov_top, storage=StorageRepo(data_dir=tmp_path / "t20"), as_of_date=dates[-1])
+    diag_txt = top20_res["summary"]["misses"][0]["diagnosis"]
+    assert "거래대금 부족" not in diag_txt
+
+
+def test_ttm_squeeze_cvd_sr_flip_and_fib_pullback() -> None:
+    from indicators.technicals import evaluate_squeeze_and_cvd
+    from strategies.track_a_vcp import evaluate_track_a
+    from strategies.track_b_pullback import evaluate_track_b
+    from strategies.track_c_turnaround import evaluate_track_c
+
+    dates = _trading_dates(160, end="2026-11-27")
+    sup_good = {
+        "frgn_today": 12_000,
+        "orgn_today": 15_000,
+        "frgn_3d": 35_000,
+        "orgn_3d": 40_000,
+        "total_5d": 95_000,
+        "pos_days_5d": 4,
+    }
+
+    # 1) TTM Squeeze + CVD Accumulation -> Track A 통과
+    n = len(dates)
+    rows_ttm = []
+    for i, dt in enumerate(dates):
+        if i < n - 12:
+            c = 20_000.0 + i * 50.0
+            o, h, l = c * 0.99, c * 1.022, c * 0.978
+            v = 100_000.0
+        elif i < n - 1:
+            # 직전 11일: BB가 좁고 (KC 내부 수축) 저가는 높지만 상단 매물 흡수(종가 고가권 마감 -> CLV +)
+            base_c = 20_000.0 + (n - 13) * 50.0
+            c = base_c + (i - (n - 12)) * 20.0
+            l = c * 0.992
+            o = c * 0.994
+            h = c * 1.003
+            v = 105_000.0 if i < n - 6 else 50_000.0
+        else:
+            prev_c = rows_ttm[-1]["close"]
+            o = round_to_tick(prev_c * 1.005)
+            c = round_to_tick(prev_c * 1.065)
+            h = round_to_tick(c * 1.002)
+            l = round_to_tick(o * 0.996)
+            v = 280_000.0
+        rows_ttm.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
+    df_ttm = compute_indicators(pd.DataFrame(rows_ttm))
+    sq_info = evaluate_squeeze_and_cvd(df_ttm)
+    assert sq_info["was_squeezed"] is True
+    assert sq_info["cvd_absorption"] is True
+    res_a = evaluate_track_a(df_ttm, sup_good)
+    assert res_a["passed"] is True
+    assert res_a["metrics"]["ttm_squeeze_fired"] is True
+
+    # 2) Track B S-R Flip (전고점 저항 돌파 -> 거래량 감소 리테스트 -> 양봉 재점화)
+    rows_sr = []
+    for i, dt in enumerate(dates):
+        if i < n - 6:
+            c = 10_000.0 + (20.0 if i % 2 == 0 else -20.0)
+            o, h, l = c - 30.0, 10_200.0, 9_800.0
+            v = 80_000.0
+        elif i == n - 6 or i == n - 5:
+            c = 10_120.0
+            o, h, l = 10_020.0, 10_180.0, 9_980.0
+            v = 75_000.0
+        elif i == n - 4:
+            # 1차 박스 상단(10,200) 돌파봉 (+3.2%, 대량 거래량 200k)
+            o, c, h, l, v = 10_150.0, 10_450.0, 10_550.0, 10_100.0, 200_000.0
+        elif i == n - 3:
+            o, c, h, l, v = 10_400.0, 10_280.0, 10_420.0, 10_150.0, 60_000.0
+        elif i == n - 2:
+            o, c, h, l, v = 10_280.0, 10_180.0, 10_300.0, 10_100.0, 50_000.0
+        else:
+            o, c, h, l, v = 10_200.0, 10_580.0, 10_620.0, 10_180.0, 190_000.0
+        rows_sr.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
+    df_sr = compute_indicators(pd.DataFrame(rows_sr))
+    res_b = evaluate_track_b(df_sr, sup_good)
+    assert res_b["passed"] is True
+    assert res_b["metrics"]["sub_mode"] == "SR_FLIP"
+
+    # 3) Track C 심층 Fib (0.45~0.78) N자 눌림 반등
+    rows_fib = []
+    for i, dt in enumerate(dates):
+        if i < n - 25:
+            c = 20_000.0
+            o, h, l, v = 19_950.0, 20_200.0, 19_800.0, 60_000.0
+        elif i <= n - 12:
+            # 1파 상승: 20,000 -> 26,000 (+30%, 거래량 폭발)
+            step = (i - (n - 25)) / 13.0
+            c = 20_000.0 + 6_000.0 * step
+            o, h, l, v = c * 0.99, c * 1.01, c * 0.985, 240_000.0
+        elif i < n - 1:
+            # 2파 심층 눌림: 거래량 고갈(50k)하며 Fib ~0.62(22,200)까지 급랭 후 RSI/KDJ 과매도 유도
+            step = (i - (n - 11)) / 9.0
+            c = 25_600.0 - 3_500.0 * step
+            o, h, l, v = c * 1.008, c * 1.012, c * 0.992, 50_000.0
+        else:
+            prev_c = rows_fib[-1]["close"]
+            o, c, h, l, v = prev_c, 23_100.0, 23_200.0, prev_c * 0.995, 140_000.0
+        rows_fib.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
+    df_fib = compute_indicators(pd.DataFrame(rows_fib))
+    res_c = evaluate_track_c(df_fib, sup_good)
+    assert res_c["passed"] is True
+    assert res_c["metrics"]["sub_mode"] == "FIB_REBOUND"
+
+
+def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
+    dates = _trading_dates(160, end="2026-11-27")
+    n = len(dates)
+    # 시장은 최근 20일간 +14% 강세 -> 개별 종목은 RS 열위(rs_only_failed=True)
+    idx_df = _make_index_df(dates, weak=False).copy()
+    ramp = np.linspace(2500.0, 2900.0, 30)
+    idx_df.loc[n - 30 :, "close"] = ramp
+    idx_df["chg_pct"] = (idx_df["close"].pct_change().fillna(0.0) * 100.0).round(2)
+
+    rows_e = []
+    for i, dt in enumerate(dates):
+        if i == n - 35:
+            # 전저점 바닥 29,000 형성
+            o, c, h, l, v = 29_400.0, 29_100.0, 29_500.0, 29_000.0, 120_000.0
+        elif i < n - 4:
+            c = 29_700.0 + (150.0 if i % 3 == 0 else -100.0)
+            o, h, l, v = c * 0.998, 30_200.0, 29_350.0, 85_000.0
+        elif i in (n - 4, n - 3):
+            c = 29_200.0 if i == n - 4 else 29_050.0
+            o, h, l, v = c + 150.0, c + 200.0, c - 30.0, 75_000.0
+        elif i == n - 2:
+            # SFP 스윕: 29,000 전저점을 28,800(-0.69%) 이탈 후 50%+ 아래꼬리로 방어
+            o, c, h, l, v = 29_100.0, 29_050.0, 29_150.0, 28_800.0, 110_000.0
+        else:
+            # 당일 반전: 29,050 -> 30,450 (+4.8%) 전저점·20MA 동시 탈환 & 블루스카이
+            o, c, h, l, v = 29_100.0, 30_450.0, 30_550.0, 29_050.0, 260_000.0
+        rows_e.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
+    df_e = pd.DataFrame(rows_e)
+
+    # 같은 RS 열위 조건의 Track A 종목은 반드시 차단되어야 함(바닥 반전 Track E만 RS 예외 허용)
+    df_a_lag = _make_track_a_vcp_df(dates).copy()
+    sup_good = {"frgn_today": 15_000, "orgn_today": 20_000, "frgn_3d": 50_000, "orgn_3d": 45_000, "total_5d": 120_000, "pos_days_5d": 4}
+    prov = MockProvider(
+        universe=[
+            {"code": "300010", "name": "스프링반전", "market": "KOSPI", "marcap": 300_000_000_000, "trading_val": float(df_e.iloc[-1]["amount"]), "price": float(df_e.iloc[-1]["close"]), "chg_pct": 4.8},
+            {"code": "300020", "name": "상대강도탈락추세주", "market": "KOSPI", "marcap": 300_000_000_000, "trading_val": float(df_a_lag.iloc[-1]["amount"]), "price": float(df_a_lag.iloc[-1]["close"]), "chg_pct": 4.2},
+        ],
+        ohlcv_map={"300010": df_e, "300020": df_a_lag},
+        supply_map={"300010": sup_good, "300020": sup_good},
+        index_df=idx_df,
+    )
+    res = run_scan(provider=prov, storage=StorageRepo(data_dir=tmp_path), now_kst=datetime(2026, 11, 27, 15, 45, tzinfo=KST), send_notifications=False)
+    tracks = {s["code"]: s["track"] for s in res["signals"]}
+    assert tracks == {"300010": "TRACK_E_SFP"}
+
+
+def test_weekly_mtf_and_intraday_confirmation_and_kis_pagination(tmp_path) -> None:
+    from indicators.technicals import evaluate_weekly_mtf
+    from providers.kis_provider import KISProvider
+
+    dates = _trading_dates(160, end="2026-11-27")
+    df_good = _make_track_a_vcp_df(dates)
+    wk_ok = evaluate_weekly_mtf(compute_indicators(df_good), track="TRACK_A_VCP")
+    assert wk_ok["allow"] is True
+
+    # 주봉 과열(+45% 급등 + 주봉 10주선 이격 과다) 차단 검증
+    df_blow = df_good.copy()
+    n = len(df_blow)
+    for k in range(10):
+        idx_k = n - 10 + k
+        p = df_good.iloc[n - 11]["close"] * (1.0 + 0.045 * (k + 1))
+        df_blow.loc[idx_k, ["open", "high", "low", "close"]] = [p * 0.99, p * 1.01, p * 0.985, p]
+    wk_block = evaluate_weekly_mtf(compute_indicators(df_blow), track="TRACK_A_VCP")
+    assert wk_block["allow"] is False
+    assert "주봉" in wk_block["block_reason"]
+
+    # KISProvider FHKST03010200 1분봉 2페이지 커서 페이지네이션 검증
+    kis = KISProvider()
+    kis.app_key = "TEST_KEY"
+    kis.app_secret = "TEST_SEC"
+    calls: list[dict[str, Any]] = []
+
+    def _fake_intraday_get(path, tr_id, params):
+        calls.append({"path": path, "tr_id": tr_id, "params": dict(params)})
+        h1 = params["FID_INPUT_HOUR_1"]
+        if h1 == "153000":
+            rows = []
+            t_cur = datetime.strptime("153000", "%H%M%S")
+            for k in range(30):
+                rows.append({
+                    "stck_cntg_hour": (t_cur - timedelta(minutes=k)).strftime("%H%M%S"),
+                    "stck_prpr": str(31000 + (30 - k) * 10),
+                    "stck_oprc": str(31000 + (29 - k) * 10),
+                    "stck_hgpr": str(31050 + (30 - k) * 10),
+                    "stck_lwpr": str(30980 + (29 - k) * 10),
+                    "cntg_vol": "1000",
+                })
+            return {"rt_cd": "0", "output2": rows}
+        rows2 = []
+        t_cur = datetime.strptime(h1, "%H%M%S")
+        for k in range(15):
+            rows2.append({
+                "stck_cntg_hour": (t_cur - timedelta(minutes=k)).strftime("%H%M%S"),
+                "stck_prpr": str(30800 + (15 - k) * 5),
+                "stck_oprc": str(30800 + (14 - k) * 5),
+                "stck_hgpr": str(30820 + (15 - k) * 5),
+                "stck_lwpr": str(30790 + (14 - k) * 5),
+                "cntg_vol": "800",
+            })
+        return {"rt_cd": "0", "output2": rows2}
+
+    kis._request_get = _fake_intraday_get  # type: ignore[method-assign]
+    df_1m_kis = kis.get_intraday_ohlcv("005930", target_hhmmss="153000", max_pages=3)
+    assert len(df_1m_kis) == 45
+    assert calls[0]["tr_id"] == "FHKST03010200"
+    assert calls[0]["params"]["FID_COND_MRKT_DIV_CODE"] == "J"
+    assert calls[1]["params"]["FID_INPUT_HOUR_1"] == "150000"
+    assert df_1m_kis["time"].is_monotonic_increasing
+
+    # 장중 하위프레임 (VWAP+5m MSS 지지 통과 vs 장중 붕괴 차단) 스캔 검증
+    class _IntradayMockProvider(MockProvider):
+        def __init__(self, intraday_df: pd.DataFrame, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._intraday_df = intraday_df
+
+        def get_intraday_ohlcv(self, code: str, target_hhmmss: str | None = None, max_pages: int = 3) -> pd.DataFrame:
+            return self._intraday_df.copy()
+
+    # 양호 분봉: 점진 상승 + VWAP 상회 + 5분봉 저점 상승
+    good_1m = pd.DataFrame([
+        {
+            "time": (datetime(2026, 11, 27, 14, 0) + timedelta(minutes=m)).strftime("%H%M%S"),
+            "open": 31_000.0 + m * 15.0,
+            "high": 31_040.0 + m * 15.0,
+            "low": 30_990.0 + m * 15.0,
+            "close": 31_020.0 + m * 15.0,
+            "volume": 2000.0,
+            "amount": (31_020.0 + m * 15.0) * 2000.0,
+        }
+        for m in range(45)
+    ])
+    # 붕괴 분봉: 장중 고점 대비 -6% 이상 급락 + VWAP 하회
+    bad_1m = pd.DataFrame([
+        {
+            "time": (datetime(2026, 11, 27, 14, 0) + timedelta(minutes=m)).strftime("%H%M%S"),
+            "open": 34_000.0 if m < 10 else 33_500.0 - m * 80.0,
+            "high": 34_200.0 if m < 10 else 33_600.0 - m * 70.0,
+            "low": 33_800.0 if m < 10 else 33_300.0 - m * 85.0,
+            "close": 34_100.0 if m < 10 else 33_400.0 - m * 80.0,
+            "volume": 2500.0,
+            "amount": 80_000_000.0,
+        }
+        for m in range(45)
+    ])
+
+    sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4}
+    uni = [{"code": "400010", "name": "분봉검증주", "market": "KOSPI", "marcap": 500_000_000_000, "trading_val": float(df_good.iloc[-1]["amount"]), "price": float(df_good.iloc[-1]["close"]), "chg_pct": 4.2}]
+    idx_df = _make_index_df(dates, weak=False)
+
+    prov_ok_1m = _IntradayMockProvider(good_1m, universe=uni, ohlcv_map={"400010": df_good}, supply_map={"400010": sup_good}, index_df=idx_df)
+    res_ok = run_scan(provider=prov_ok_1m, storage=StorageRepo(data_dir=tmp_path / "ok1m"), now_kst=datetime(2026, 11, 27, 14, 45, tzinfo=KST), send_notifications=False)
+    assert len(res_ok["signals"]) == 1
+    assert "VWAP지지" in res_ok["signals"][0]["snapshot"]["mtf_status"]
+    assert "MTF 검증:" in format_signal_message(res_ok["signals"][0])
+
+    prov_bad_1m = _IntradayMockProvider(bad_1m, universe=uni, ohlcv_map={"400010": df_good}, supply_map={"400010": sup_good}, index_df=idx_df)
+    res_bad = run_scan(provider=prov_bad_1m, storage=StorageRepo(data_dir=tmp_path / "bad1m"), now_kst=datetime(2026, 11, 27, 14, 45, tzinfo=KST), send_notifications=False)
+    assert len(res_bad["signals"]) == 0
+    assert res_bad["stats"]["rr_rejected"] == 1
+    assert "하위프레임 이탈" in res_bad["rr_rejections"][0]["reason"]
+
+
+def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
+    from engines.auto_learner import run_auto_learning
+    from strategies.track_d_learned import evaluate_track_d
+
+    dates = _trading_dates(160, end="2026-11-27")
+    df_base = _make_track_a_vcp_df(dates)
+    idx_df = _make_index_df(dates, weak=False)
+    store = StorageRepo(data_dir=tmp_path)
+
+    # 1) 5개 이상의 TOP 20 발사대(일봉 급등주) 누적 -> AutoLearner가 동적 DNA 공식 활성화
+    top_gainers = []
+    ohlcv_map = {}
+    sup_map = {}
+    sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4}
+    for k in range(5):
+        code = f"50001{k}"
+        df_k = df_base.copy()
+        df_k.loc[len(df_k) - 1, ["open", "close", "high", "volume"]] = [
+            float(df_k.iloc[-2]["close"]) * 1.01,
+            float(df_k.iloc[-2]["close"]) * 1.24,
+            float(df_k.iloc[-2]["close"]) * 1.25,
+            350_000.0,
+        ]
+        ohlcv_map[code] = df_k
+        sup_map[code] = sup_good
+        top_gainers.append({
+            "code": code,
+            "name": f"급등주{k}",
+            "market": "KOSPI",
+            "chg_pct": 24.0,
+            "trading_val": 30_000_000_000,
+            "marcap": 300_000_000_000,
+        })
+
+    prov = MockProvider(universe=[], ohlcv_map=ohlcv_map, supply_map=sup_map, index_df=idx_df, top_gainers=top_gainers)
+    t20_res = analyze_top20(provider=prov, storage=store, as_of_date=dates[-1])
+    assert t20_res["pattern_entries_added"] >= 5
+
+    # 베이지안 독성패턴 학습 검증용 연속 패배 Track C(WEAK) 10건 투입
+    for k in range(10):
+        store.upsert_signal({
+            "signal_id": f"2026112{k}_99900{k}_C",
+            "signal_date": dates[-2],
+            "origin": "LIVE",
+            "market": "KOSPI",
+            "code": f"99900{k}",
+            "name": f"실패표본{k}",
+            "track": "TRACK_C_TURNAROUND",
+            "entry_price": 10_000,
+            "rr_geometry": {"invalidation_ref_price": 9_400, "risk_pct": 6.0, "projected_rr": 3.0},
+            "snapshot": {"market_regime": "WEAK", "upper_wick_ratio": 0.25},
+            "tracking": {"status": "COMPLETED", "mfe_pct": 2.0, "mae_pct": -7.0, "max_r_multiple": 0.3, "hit_10pct": False, "hit_3r": False},
+            "error_tags": ["RISK_BREACHED_EARLY"],
+        })
+
+    learn_res = run_auto_learning(storage=store, as_of_date=dates[-1])
+    dna_formula = learn_res["dynamic_dna_formula"]
+    assert dna_formula["enabled"] is True
+    assert dna_formula["sample_count"] >= 5
+    toxic = learn_res["toxic_patterns"].get("TRACK_C_TURNAROUND|WEAK")
+    assert toxic is not None and toxic["blocked"] is True
+
+    # 학습된 동적 DNA 공식으로 Track D(DYNAMIC_DNA) 실시간 매칭 검증
+    df_dna_hit = evaluate_track_d(compute_indicators(df_base), sup_good, promoted_patterns=[], dna_formula=dna_formula)
+    assert df_dna_hit["passed"] is True
+    assert df_dna_hit["track"] == "TRACK_D_DYNAMIC_DNA"

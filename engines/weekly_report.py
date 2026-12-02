@@ -71,7 +71,7 @@ def build_weekly_report(
 
     # 트랙별 성과
     track_stats: dict[str, Any] = {}
-    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND"):
+    for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP"):
         track_stats[tr] = _summarize_track([s for s in signals if s.get("track") == tr])
     track_stats["TRACK_D"] = _summarize_track(
         [s for s in signals if str(s.get("track", "")).startswith("TRACK_D")]

@@ -16,6 +16,8 @@ def _max_risk_limit_for_track(track: str) -> float:
         return settings.track_b_max_risk_pct
     if "TRACK_C" in t:
         return settings.track_c_max_risk_pct
+    if "TRACK_E" in t:
+        return settings.track_b_max_risk_pct
     if "TRACK_D" in t:
         return settings.track_a_max_risk_pct
     return settings.track_c_max_risk_pct

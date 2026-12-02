@@ -137,6 +137,20 @@ class MarketDataProvider(ABC):
         """프리장/애프터장(통합 UN) 또는 정규장(J) 참고 시세 조회 (미지원 시 None)."""
         return None
 
+    def get_intraday_ohlcv(
+        self,
+        code: str,
+        target_hhmmss: str | None = None,
+        max_pages: int = 3,
+    ) -> pd.DataFrame:
+        """당일 1분봉 OHLCV 반환 (미지원·장전·백테스트 프로바이더는 빈 DataFrame).
+
+        Returns:
+            DataFrame columns: ['time', 'open', 'high', 'low', 'close', 'volume', 'amount']
+            ascending by 'time' ('HHMMSS').
+        """
+        return pd.DataFrame(columns=["time", "open", "high", "low", "close", "volume", "amount"])
+
 
 def get_market_index_ohlcv(
     provider: MarketDataProvider,
