@@ -2401,11 +2401,13 @@ def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) ->
     # 2-b) 같은 차트여도 거래대금 40억 / 시총 4,000억 (회전율 1.0% >= 0.8%)이면 통과 (지나친 포착 감소 방지)
     df_dw_hi = df_dw.copy()
     df_dw_hi.loc[n - 1, "amount"] = 4_000_000_000.0
+    store2 = StorageRepo(data_dir=tmp_path / "p2")
+    store2.save_learning_profile(lp)
     prov_pass = MockProvider(
         universe=[{"code": "600020", "name": "고회전D주", "market": "KOSPI", "marcap": 400_000_000_000, "trading_val": 4_000_000_000.0, "price": float(df_dw_hi.iloc[-1]["close"]), "chg_pct": 7.0}],
         ohlcv_map={"600020": df_dw_hi},
         supply_map={"600020": sup},
         index_df=idx_df,
     )
-    res_pass = run_scan(provider=prov_pass, storage=StorageRepo(data_dir=tmp_path / "p2"), now_kst=datetime(2026, 12, 3, 14, 0, tzinfo=KST), send_notifications=False)
+    res_pass = run_scan(provider=prov_pass, storage=store2, now_kst=datetime(2026, 12, 3, 14, 0, tzinfo=KST), send_notifications=False)
     assert len(res_pass["signals"]) == 1
