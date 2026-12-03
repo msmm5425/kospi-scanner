@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-03 14:05:13 KST",
+  "updated_at": "2026-12-03 15:03:03 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -374,7 +374,19 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:01 KST",
+        "closing_price": 6410,
+        "closing_chg_pct": 8.83,
+        "closing_wick": 0.16,
+        "closing_rr": 4.41,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "15:00 종가 리스크 초과 (6.55% > 6.5%)"
+        ]
+      }
     },
     {
       "signal_id": "20261203_130660_D",
@@ -452,7 +464,17 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": true,
+        "checked_at": "15:01 KST",
+        "closing_price": 10030,
+        "closing_chg_pct": 4.81,
+        "closing_wick": 0.217,
+        "closing_rr": 5.1,
+        "closing_score": 72.9,
+        "invalidate_reasons": []
+      }
     }
   ]
 }
