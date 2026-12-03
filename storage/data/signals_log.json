@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-03 17:38:49 KST",
+  "updated_at": "2026-12-03 18:27:56 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -53,9 +53,9 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 3.43,
-        "mae_pct": -1.51,
+        "mae_pct": -2.61,
         "max_r_multiple": 0.58,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -63,7 +63,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 7380,
-          "d3": null,
+          "d3": 7180,
           "d5": null,
           "d7": null,
           "d10": null
@@ -279,8 +279,8 @@
         "regime_reason": "KOSPI 20일선 하회(5,137.89 < 5,425.75)"
       },
       "tracking": {
-        "status": "ACTIVE",
-        "days_elapsed": 9,
+        "status": "COMPLETED",
+        "days_elapsed": 10,
         "mfe_pct": -0.15,
         "mae_pct": -10.32,
         "max_r_multiple": 0.0,
@@ -293,10 +293,14 @@
           "d3": 31150,
           "d5": 29700,
           "d7": 31300,
-          "d10": null
+          "d10": 31050
         }
       },
-      "error_tags": []
+      "error_tags": [
+        "RISK_BREACHED_EARLY",
+        "FAKEOUT_WICK",
+        "INDEX_DRAG"
+      ]
     },
     {
       "signal_id": "20261203_053300_D",
