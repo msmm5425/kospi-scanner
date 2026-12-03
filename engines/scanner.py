@@ -456,6 +456,31 @@ def run_scan(
             }
 
         tr_group = "TRACK_D" if passed_track["track"].startswith("TRACK_D") else passed_track["track"]
+        ppo_1d_val = float(df_ind["ppo"].iloc[-1]) if "ppo" in df_ind.columns else 0.0
+        turn_mc_pct = float(gate_res["metrics"].get("turn_mc_pct") or 0.0)
+        if (
+            tr_group == "TRACK_D"
+            and ppo_1d_val < 0.0
+            and marcap > 0
+            and turn_mc_pct < 0.8
+        ):
+            return {
+                "outcome": "strategy_rejected",
+                "near_miss": {
+                    "code": code,
+                    "name": name,
+                    "market": item_market,
+                    "price": int(round(entry_price)),
+                    "chg_pct": gate_res["metrics"]["chg_pct"],
+                    "track": passed_track.get("track_label") or passed_track["track"],
+                    "passed_count": int(passed_track.get("passed_count", 0)),
+                    "total_checks": int(passed_track.get("total_checks", 1)),
+                    "reasons": [
+                        f"Track D 이중 약체 제외 (일봉PPO {ppo_1d_val:+.2f}% < 0 & 시총회전율 {turn_mc_pct:.2f}% < 0.8%)"
+                    ],
+                },
+            }
+
         toxic_key = f"{tr_group}|{gate_res['market_regime']}"
         toxic_meta = toxic_patterns.get(toxic_key) or toxic_patterns.get(tr_group)
         if toxic_meta and toxic_meta.get("blocked"):

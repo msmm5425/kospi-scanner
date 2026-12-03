@@ -2266,3 +2266,146 @@ def test_top20_dynamic_dna_and_bayesian_toxic_learning(tmp_path) -> None:
     df_dna_hit = evaluate_track_d(compute_indicators(df_dna_probe), sup_good, promoted_patterns=[], dna_formula=dna_formula)
     assert df_dna_hit["passed"] is True
     assert df_dna_hit["track"] == "TRACK_D_DYNAMIC_DNA"
+
+
+
+def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) -> None:
+    # 1) 텔레그램 메시지 품질 뱃지(A급 vs 경계) 및 1~3단계 참고 분할TP 표기 검증
+    sig_a = {
+        "name": "한국정보인증",
+        "code": "053300",
+        "market": "KOSDAQ",
+        "session": "REGULAR",
+        "track": "TRACK_D_DYNAMIC_DNA",
+        "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+        "entry_price": 6340,
+        "max_entry_price": 6400,
+        "rr_geometry": {
+            "invalidation_ref_price": 5990,
+            "risk_pct": 5.52,
+            "nearest_resistance_price": None,
+            "clear_upside_pct": 30.0,
+            "projected_rr": 5.43,
+            "is_blue_sky": True,
+            "max_entry_price": 6400,
+        },
+        "snapshot": {
+            "market": "KOSDAQ",
+            "chg_pct": 7.64,
+            "marcap_uk": 2385.8,
+            "turn_mc_pct": 1.85,
+            "atr14_pct": 4.84,
+            "rs_20d_diff": 17.38,
+            "vol_ratio_20d": 186.9,
+            "ppo_1d": 4.24,
+            "ppo_1w": 1.26,
+            "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+            "frgn_3d": -82683,
+            "orgn_3d": 5011,
+            "obv_trend": "우상향",
+            "market_regime": "NORMAL",
+        },
+    }
+    msg_a = format_signal_message(sig_a)
+    assert "⭐ [품질 A급 · 주도추세]" in msg_a
+    assert "참고 분할TP: TP1 6,970원(+10%, 본절보호) / TP2 7,390원(3R) ~ 7,610원(+20%) / 상단 8,240원(+30%)" in msg_a
+
+    sig_weak = {
+        "name": "한전산업",
+        "code": "130660",
+        "market": "KOSPI",
+        "session": "REGULAR",
+        "track": "TRACK_D_DYNAMIC_DNA",
+        "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+        "entry_price": 10130,
+        "max_entry_price": 10220,
+        "rr_geometry": {
+            "invalidation_ref_price": 9560,
+            "risk_pct": 5.63,
+            "nearest_resistance_price": 12430,
+            "clear_upside_pct": 22.7,
+            "projected_rr": 4.03,
+            "is_blue_sky": False,
+            "max_entry_price": 10220,
+        },
+        "snapshot": {
+            "market": "KOSPI",
+            "chg_pct": 5.85,
+            "marcap_uk": 3260.0,
+            "turn_mc_pct": 0.46,
+            "atr14_pct": 3.57,
+            "rs_20d_diff": 0.55,
+            "vol_ratio_20d": 180.6,
+            "ppo_1d": -2.23,
+            "ppo_1w": -13.03,
+            "mtf_status": "1W 10MA지지 | VWAP지지·5m MSS",
+            "frgn_3d": 4617,
+            "orgn_3d": -5742,
+            "obv_trend": "우상향",
+            "market_regime": "NORMAL",
+        },
+    }
+    msg_w = format_signal_message(sig_weak)
+    assert "⚠️ [경계/관망]" in msg_w
+    assert "참고 분할TP: TP1 11,140원(+10%, 본절보호) / TP2 11,840원(3R, +16.9%) / 저항 12,430원(+22.7%)" in msg_w
+
+    # 2) Track D 이중 약체(일봉 PPO < 0 & 시총회전율 < 0.8%) 실시간 스캔 차단 검증
+    dates = _trading_dates(160, end="2026-12-03")
+    n = len(dates)
+    rows_dw = []
+    for i, dt in enumerate(dates):
+        if i < n - 40:
+            c = 9_600.0
+            o, h, l, v = 9_560.0, 9_680.0, 9_500.0, 75_000.0
+        elif i < n - 24:
+            # 1파 상승(9,600 -> 11,800, 일반 거래량 -> 장기 매물대 비생성 & EMA26 상승 + RS60 양수 확보)
+            step = i - (n - 40)
+            c = 9_600.0 + (step * 140.0)
+            o, h, l, v = c - 40.0, c + 60.0, c - 60.0, 85_000.0
+        elif i < n - 12:
+            # 하락 조정(11,800 -> 9,800 -> 일봉 PPO 음수 유도)
+            step = i - (n - 24)
+            c = 11_700.0 - (step * 160.0)
+            o, h, l, v = c + 80.0, c + 110.0, c - 60.0, 70_000.0
+        elif i < n - 1:
+            # 횡보 바닥(이평 역배열 + PPO < 0)
+            c = 9_800.0 + (20.0 if i % 2 == 0 else -20.0)
+            o, h, l, v = c - 20.0, c + 50.0, c - 50.0, 65_000.0
+        else:
+            # GAP_BREAKAWAY 충족 반등이지만 거래대금 16억 / 시총 4,000억(회전율 0.40% < 0.8%) & ppo_1d < 0
+            prev_c = rows_dw[-1]["close"]
+            o, c, h, l, v = prev_c * 1.03, prev_c * 1.07, prev_c * 1.072, prev_c * 1.028, 160_000.0
+        rows_dw.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": 1_600_000_000.0 if i == n - 1 else float(c * v)})
+    df_dw = pd.DataFrame(rows_dw)
+    assert float(compute_indicators(df_dw)["ppo"].iloc[-1]) < 0.0
+
+    # pos_days_5d=1 로 Track C 차단, GAP_BREAKAWAY(Track D)로 라우팅
+    sup = {"frgn_today": 10_000, "orgn_today": 12_000, "frgn_3d": 25_000, "orgn_3d": 25_000, "total_5d": 50_000, "pos_days_5d": 1, "orgn_series": [5000] * 5}
+    store = StorageRepo(data_dir=tmp_path)
+    lp = store.load_learning_profile()
+    lp["promoted_track_d_patterns"] = ["GAP_BREAKAWAY"]
+    store.save_learning_profile(lp)
+
+    idx_df = _make_index_df(dates, weak=False)
+    # 2-a) 회전율 0.40% (<0.8%) + ppo_1d < 0 -> 차단
+    prov_block = MockProvider(
+        universe=[{"code": "600010", "name": "약체D주", "market": "KOSPI", "marcap": 400_000_000_000, "trading_val": 1_600_000_000.0, "price": float(df_dw.iloc[-1]["close"]), "chg_pct": 7.0}],
+        ohlcv_map={"600010": df_dw},
+        supply_map={"600010": sup},
+        index_df=idx_df,
+    )
+    res_block = run_scan(provider=prov_block, storage=store, now_kst=datetime(2026, 12, 3, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_block["signals"]) == 0
+    assert any("이중 약체" in r for nm in res_block["near_misses"] for r in (nm.get("reasons") or []))
+
+    # 2-b) 같은 차트여도 거래대금 40억 / 시총 4,000억 (회전율 1.0% >= 0.8%)이면 통과 (지나친 포착 감소 방지)
+    df_dw_hi = df_dw.copy()
+    df_dw_hi.loc[n - 1, "amount"] = 4_000_000_000.0
+    prov_pass = MockProvider(
+        universe=[{"code": "600020", "name": "고회전D주", "market": "KOSPI", "marcap": 400_000_000_000, "trading_val": 4_000_000_000.0, "price": float(df_dw_hi.iloc[-1]["close"]), "chg_pct": 7.0}],
+        ohlcv_map={"600020": df_dw_hi},
+        supply_map={"600020": sup},
+        index_df=idx_df,
+    )
+    res_pass = run_scan(provider=prov_pass, storage=StorageRepo(data_dir=tmp_path / "p2"), now_kst=datetime(2026, 12, 3, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_pass["signals"]) == 1

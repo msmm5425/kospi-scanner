@@ -7,6 +7,7 @@ from typing import Any
 import requests
 
 from config.settings import settings
+from risk.krx_tick import round_to_tick
 
 logger = logging.getLogger(__name__)
 
@@ -78,12 +79,65 @@ def format_signal_message(signal: dict[str, Any]) -> str:
     turn_part = f" | 시총회전율 {turn_mc_pct:.1f}%" if turn_mc_pct > 0 else ""
     mtf_line = f"▪ MTF 검증: {mtf_status}\n" if mtf_status else ""
 
+    quality_line = ""
+    if "ppo_1d" in snap and snap.get("ppo_1d") is not None:
+        ppo_1d_val = float(snap.get("ppo_1d") or 0.0)
+        ppo_1w_val = float(snap.get("ppo_1w")) if snap.get("ppo_1w") is not None else None
+        cautions: list[str] = []
+        if ppo_1d_val < 0.0 and (ppo_1w_val is not None and ppo_1w_val <= -5.0):
+            cautions.append("주·일봉 역배열 모멘텀")
+        elif ppo_1d_val < 0.0:
+            cautions.append("일봉 모멘텀 약함")
+        elif ppo_1w_val is not None and ppo_1w_val <= -5.0:
+            cautions.append("주봉 역배열 잔존")
+        if 0.0 < turn_mc_pct < 0.8:
+            cautions.append("저회전")
+        if (frgn_3d + orgn_3d) < 0 and rs_20 < 2.0:
+            cautions.append("수급·RS 혼조")
+
+        if (
+            regime != "WEAK"
+            and ppo_1d_val > 0.0
+            and (ppo_1w_val is None or ppo_1w_val > -1.0)
+            and rs_20 >= 3.0
+            and (turn_mc_pct == 0.0 or turn_mc_pct >= 1.0)
+        ):
+            grade_badge = "⭐ [품질 A급 · 주도추세]"
+        elif (ppo_1d_val < 0.0 and (ppo_1w_val or 0.0) <= -5.0) or (ppo_1d_val < 0.0 and 0.0 < turn_mc_pct < 0.8):
+            grade_badge = "⚠️ [경계/관망]"
+        else:
+            grade_badge = "✅ [양호 B급]"
+
+        ppo_str = f"일봉PPO {ppo_1d_val:+.1f}%" + (f" · 주봉PPO {ppo_1w_val:+.1f}%" if ppo_1w_val is not None else "")
+        warn_note = f" ({', '.join(cautions)})" if cautions else ""
+        quality_line = f"▪ 신호품질: {grade_badge} | {ppo_str}{warn_note}\n"
+
     entry_band_line = (
         f"• 정규장 유효 진입 구간: {entry_p:,}원 ~ {max_entry_p:,}원 "
         f"({max_entry_p:,}원 초과 갭 시 패스)\n"
         if max_entry_p >= entry_p
         else f"• 진입 기준가: {entry_p:,}원\n"
     )
+
+    tp_guide_line = ""
+    if entry_p > 0 and inval_p > 0 and entry_p > inval_p:
+        risk_krw = entry_p - inval_p
+        tp1_p = round_to_tick(entry_p * 1.10, mode="nearest")
+        tp_3r_p = round_to_tick(entry_p + (risk_krw * 3.0), mode="nearest")
+        tp2_20_p = round_to_tick(entry_p * 1.20, mode="nearest")
+        tp_3r_pct = round(((tp_3r_p - entry_p) / entry_p) * 100.0, 1)
+        if not is_blue_sky and nearest_res is not None and int(round(float(nearest_res))) > entry_p:
+            res_p = int(round(float(nearest_res)))
+            tp_guide_line = (
+                f"• 참고 분할TP: TP1 {tp1_p:,}원(+10%, 본절보호) / "
+                f"TP2 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
+            )
+        else:
+            tp3_p = round_to_tick(entry_p * 1.30, mode="nearest")
+            tp_guide_line = (
+                f"• 참고 분할TP: TP1 {tp1_p:,}원(+10%, 본절보호) / "
+                f"TP2 {tp_3r_p:,}원(3R) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
+            )
 
     if p4 and p4.get("sl_price"):
         tp_parts = " / ".join(
@@ -100,6 +154,7 @@ def format_signal_message(signal: dict[str, Any]) -> str:
             f"📐 정규장 기준 진입 타점 · 손익비 가이드 (1~3단계 실측)\n"
             f"{entry_band_line}"
             f"• 구조적 무효화 기준선(1R): {inval_p:,}원 (-{risk_pct:.2f}%)\n"
+            f"{tp_guide_line}"
             f"• 상단 매물대 공백: {upside_line} | 예상 R:R = 1 : {proj_rr:.2f}\n"
             f"• 14일 ATR: {atr14_pct:.2f}%"
         )
@@ -111,6 +166,7 @@ def format_signal_message(signal: dict[str, Any]) -> str:
         f"▪ 정규장 기준가: {entry_p:,}원 ({chg_pct:+.1f}%) | 시총: {marcap_uk:,.0f}억{turn_part}\n"
         f"{ext_line}"
         f"{mtf_line}"
+        f"{quality_line}"
         f"▪ 거래량: 20일 평균 대비 {vol_ratio:.0f}% | RS(20일): 지수 대비 {rs_20:+.1f}%\n"
         f"▪ 3일 수급: 외인 {frgn_3d:+,}주 / 기관 {orgn_3d:+,}주 (OBV {obv_trend})\n\n"
         f"{rr_section}"
