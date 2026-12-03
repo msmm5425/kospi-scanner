@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-02 18:19:00 KST",
+  "updated_at": "2026-12-03 13:57:55 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -293,6 +293,84 @@
           "d3": 31150,
           "d5": 29700,
           "d7": 31300,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261203_053300_D",
+      "signal_date": "2026-12-03",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "REGULAR",
+      "code": "053300",
+      "name": "한국정보인증",
+      "track": "TRACK_D_DYNAMIC_DNA",
+      "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+      "entry_price": 6340,
+      "max_entry_price": 6400,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "13:56 KST",
+        "regular_ref_date": "2026-12-03",
+        "regular_entry_price": 6340,
+        "max_entry_price": 6400,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 5990,
+        "risk_pct": 5.52,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 5.43,
+        "is_blue_sky": true,
+        "max_entry_price": 6400
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "chg_pct": 7.64,
+        "marcap_uk": 2385.8,
+        "trading_val_uk": 44.2,
+        "turn_mc_pct": 1.85,
+        "turnover_override_used": false,
+        "atr14_pct": 4.84,
+        "rs_20d_diff": 17.38,
+        "rs_60d_diff": 33.3,
+        "vol_ratio_20d": 186.9,
+        "upper_wick_ratio": 0.079,
+        "ppo_1d": 4.24,
+        "ppo_1w": 1.26,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -82683,
+        "orgn_3d": 5011,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
           "d10": null
         }
       },
