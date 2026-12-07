@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 12:16:53 KST",
+  "updated_at": "2026-12-07 12:20:39 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -690,6 +690,84 @@
         "orgn_today": 0,
         "frgn_3d": 71570,
         "orgn_3d": -8382,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261207_298050_A",
+      "signal_date": "2026-12-07",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "298050",
+      "name": "HS효성첨단소재",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·CVD 매집 돌파)",
+      "entry_price": 184400,
+      "max_entry_price": 186900,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "12:18 KST",
+        "regular_ref_date": "2026-12-07",
+        "regular_entry_price": 184400,
+        "max_entry_price": 186900,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W 10MA지지 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 176500,
+        "risk_pct": 4.28,
+        "nearest_resistance_price": 211000,
+        "clear_upside_pct": 14.43,
+        "projected_rr": 3.37,
+        "is_blue_sky": false,
+        "max_entry_price": 186900
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "chg_pct": 6.16,
+        "marcap_uk": 8193.8,
+        "trading_val_uk": 28.2,
+        "turn_mc_pct": 0.34,
+        "turnover_override_used": false,
+        "atr14_pct": 4.24,
+        "rs_20d_diff": 22.59,
+        "rs_60d_diff": 31.85,
+        "vol_ratio_20d": 143.2,
+        "upper_wick_ratio": 0.029,
+        "ppo_1d": 3.58,
+        "ppo_1w": -5.53,
+        "weekly_tag": "1W 10MA지지",
+        "mtf_status": "1W 10MA지지 | VWAP지지·5m MSS",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 2751,
+        "orgn_3d": 3433,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
