@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 15:03:44 KST",
+  "updated_at": "2026-12-07 15:07:06 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -914,6 +914,84 @@
         "closing_score": 50.6,
         "invalidate_reasons": []
       }
+    },
+    {
+      "signal_id": "20261207_000080_D",
+      "signal_date": "2026-12-07",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "000080",
+      "name": "하이트진로",
+      "track": "TRACK_D_DYNAMIC_DNA",
+      "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+      "entry_price": 16920,
+      "max_entry_price": 17420,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "15:05 KST",
+        "regular_ref_date": "2026-12-07",
+        "regular_entry_price": 16920,
+        "max_entry_price": 17420,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 16520,
+        "risk_pct": 2.36,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 12.71,
+        "is_blue_sky": true,
+        "max_entry_price": 17420
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "chg_pct": 2.08,
+        "marcap_uk": 11838.6,
+        "trading_val_uk": 33.0,
+        "turn_mc_pct": 0.28,
+        "turnover_override_used": false,
+        "atr14_pct": 2.34,
+        "rs_20d_diff": -0.23,
+        "rs_60d_diff": 35.18,
+        "vol_ratio_20d": 203.0,
+        "upper_wick_ratio": 0.042,
+        "ppo_1d": 1.08,
+        "ppo_1w": 0.87,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -1910,
+        "orgn_3d": 51080,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
     }
   ]
 }
