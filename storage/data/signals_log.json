@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 12:20:39 KST",
+  "updated_at": "2026-12-07 14:49:25 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -768,6 +768,84 @@
         "orgn_today": 0,
         "frgn_3d": 2751,
         "orgn_3d": 3433,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261207_003550_D",
+      "signal_date": "2026-12-07",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "003550",
+      "name": "LG",
+      "track": "TRACK_D_DYNAMIC_DNA",
+      "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+      "entry_price": 103700,
+      "max_entry_price": 104200,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "14:47 KST",
+        "regular_ref_date": "2026-12-07",
+        "regular_entry_price": 103700,
+        "max_entry_price": 104200,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W 10MA지지 | 5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 97500,
+        "risk_pct": 5.98,
+        "nearest_resistance_price": 120300,
+        "clear_upside_pct": 16.01,
+        "projected_rr": 2.68,
+        "is_blue_sky": false,
+        "max_entry_price": 104200
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "chg_pct": 7.68,
+        "marcap_uk": 157088.5,
+        "trading_val_uk": 540.8,
+        "turn_mc_pct": 0.34,
+        "turnover_override_used": false,
+        "atr14_pct": 4.63,
+        "rs_20d_diff": 11.65,
+        "rs_60d_diff": 12.19,
+        "vol_ratio_20d": 223.9,
+        "upper_wick_ratio": 0.303,
+        "ppo_1d": 0.28,
+        "ppo_1w": -3.19,
+        "weekly_tag": "1W 10MA지지",
+        "mtf_status": "1W 10MA지지 | 5m MSS",
+        "intraday_vwap_ok": false,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 19716,
+        "orgn_3d": 33519,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
