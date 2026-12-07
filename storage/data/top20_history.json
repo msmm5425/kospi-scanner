@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-04 17:20:28 KST",
+  "updated_at": "2026-12-07 17:29:01 KST",
   "history": [
     {
       "date": "2026-10-27",
@@ -6787,6 +6787,287 @@
           "diagnosis": "D-2 Track A 근접 탈락 [이동평균 정배열/60MA 추세 미충족; VCP·TTM 변동성 수축 미달 (105% > 기준 85%)]",
           "nearest_track": "TRACK_A_VCP",
           "feature_tags": [],
+          "rr_viable_1to3": false
+        }
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "top20_count": 20,
+      "hit_count": 1,
+      "miss_count": 19,
+      "hit_rate_pct": 5.0,
+      "hits": [
+        {
+          "code": "053300",
+          "name": "한국정보인증",
+          "market": "KOSDAQ",
+          "chg_pct": 29.93,
+          "signal_id": "20261203_053300_D",
+          "signal_date": "2026-12-03",
+          "track": "TRACK_D_DYNAMIC_DNA"
+        }
+      ],
+      "misses": [
+        {
+          "code": "170790",
+          "name": "파이오링크",
+          "market": "KOSDAQ",
+          "chg_pct": 30.0,
+          "trading_val_uk": 266.1,
+          "diagnosis": "D-1 Track A 근접 탈락 [거래대금 부족 (23.2억 < 30억); 20일선 이격 과열 (120.1% > 120%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "263860",
+          "name": "지니언스",
+          "market": "KOSDAQ",
+          "chg_pct": 29.96,
+          "trading_val_uk": 4137.5,
+          "diagnosis": "D-2 Track A 근접 탈락 [20일선 이격 과열 (135.1% > 120%); 돌파 거래량 112% < 130%]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "067920",
+          "name": "이글루",
+          "market": "KOSDAQ",
+          "chg_pct": 29.93,
+          "trading_val_uk": 373.3,
+          "diagnosis": "D-2 Track B 근접 탈락 [진입 지연(손익비 불량: 리스크 13.00% > 상한 6.5%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "136540",
+          "name": "윈스테크넷",
+          "market": "KOSDAQ",
+          "chg_pct": 29.92,
+          "trading_val_uk": 551.5,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (25.3억 < 30억); 전일비 거래량 112% < 115%]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "158430",
+          "name": "아톤",
+          "market": "KOSDAQ",
+          "chg_pct": 29.89,
+          "trading_val_uk": 2547.7,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 급등 추격 차단 (+23.04% > +12.5%); 20일선 이격 과열 (147.8% > 120%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "290270",
+          "name": "휴네시온",
+          "market": "KOSDAQ",
+          "chg_pct": 29.88,
+          "trading_val_uk": 54.4,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (1.2억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +6.7%, 거래량 182%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "041460",
+          "name": "한국전자인증",
+          "market": "KOSDAQ",
+          "chg_pct": 29.86,
+          "trading_val_uk": 1203.0,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +3.7%, 거래량 206%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "331740",
+          "name": "아우토크립트",
+          "market": "KOSDAQ",
+          "chg_pct": 29.85,
+          "trading_val_uk": 66.8,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (3.6억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +10.0%, 거래량 150%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "054920",
+          "name": "한컴위드",
+          "market": "KOSDAQ",
+          "chg_pct": 26.27,
+          "trading_val_uk": 2721.2,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 급등 추격 차단 (+16.51% > +12.5%); 20일선 이격 과열 (135.6% > 120%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "356890",
+          "name": "싸이버원",
+          "market": "KOSDAQ",
+          "chg_pct": 23.67,
+          "trading_val_uk": 67.0,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (6.0억 < 30억); 기준봉 조건 미충족 (최근 최대 양봉 +7.2%, 거래량 150%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "443670",
+          "name": "에스피소프트",
+          "market": "KOSDAQ",
+          "chg_pct": 22.38,
+          "trading_val_uk": 1751.3,
+          "diagnosis": "D-2 Track A 근접 탈락 [15일 피벗 근접 92.8% < 96.0%]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "025770",
+          "name": "한국정보통신",
+          "market": "KOSDAQ",
+          "chg_pct": 21.09,
+          "trading_val_uk": 514.1,
+          "diagnosis": "D-1 Track B 근접 탈락 [기준봉 조건 미충족 (최근 최대 양봉 +3.2%, 거래량 281%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "041020",
+          "name": "폴라리스오피스",
+          "market": "KOSDAQ",
+          "chg_pct": 19.49,
+          "trading_val_uk": 402.2,
+          "diagnosis": "D-2 Track B 근접 탈락 [거래대금 부족 (7.9억 < 30억); 상대강도 열위 (RS20 -1.3%, RS60 -1.6%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "042510",
+          "name": "라온시큐어",
+          "market": "KOSDAQ",
+          "chg_pct": 19.38,
+          "trading_val_uk": 833.1,
+          "diagnosis": "D-2 Track A 근접 탈락 [20일선 이격 과열 (131.4% > 120%); VCP·TTM 변동성 수축 미달 (138% > 기준 85%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "115500",
+          "name": "케이씨에스",
+          "market": "KOSDAQ",
+          "chg_pct": 18.81,
+          "trading_val_uk": 1134.5,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 급등 추격 차단 (+29.96% > +12.5%); 20일선 이격 과열 (163.1% > 120%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "052400",
+          "name": "코나아이",
+          "market": "KOSDAQ",
+          "chg_pct": 18.5,
+          "trading_val_uk": 350.0,
+          "diagnosis": "D-3 Track B 근접 탈락 [상대강도 열위 (RS20 -3.5%, RS60 -13.1%); 기준봉 조건 미충족 (최근 최대 양봉 +6.1%, 거래량 84%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "456010",
+          "name": "아이씨티케이",
+          "market": "KOSDAQ",
+          "chg_pct": 17.21,
+          "trading_val_uk": 1411.0,
+          "diagnosis": "D-2 Track B 근접 탈락 [당일 급등 추격 차단 (+29.96% > +12.5%); 20일선 이격 과열 (191.0% > 120%)]",
+          "nearest_track": "TRACK_B_PULLBACK",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "000210",
+          "name": "DL",
+          "market": "KOSPI",
+          "chg_pct": 17.09,
+          "trading_val_uk": 120.4,
+          "diagnosis": "D-2 Track E 근접 탈락 [전저점 스윕 범위 미달 (-7.5%) / 바닥 지지선 재탈환·아래꼬리 부족 (아래꼬리 47%)]",
+          "nearest_track": "TRACK_E_SFP",
+          "feature_tags": [
+            "UPPER_SHADOW_ABSORB"
+          ],
+          "rr_viable_1to3": false
+        },
+        {
+          "code": "192250",
+          "name": "케이사인",
+          "market": "KOSDAQ",
+          "chg_pct": 16.68,
+          "trading_val_uk": 227.4,
+          "diagnosis": "D-2 Track A 근접 탈락 [당일 급등 추격 차단 (+29.92% > +12.5%); 20일선 이격 과열 (141.2% > 120%)]",
+          "nearest_track": "TRACK_A_VCP",
+          "feature_tags": [
+            "GAP_BREAKAWAY",
+            "UPPER_SHADOW_ABSORB",
+            "SECTOR_SYNC"
+          ],
           "rr_viable_1to3": false
         }
       ]

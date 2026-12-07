@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-04 17:20:28 KST",
+  "updated_at": "2026-12-07 17:29:01 KST",
   "patterns": [
     {
       "date": "2026-10-27",
@@ -3870,6 +3870,440 @@
       ],
       "rr_viable_1to3": false,
       "pre_entry_rr": 0.36
+    },
+    {
+      "date": "2026-12-07",
+      "code": "000210",
+      "name": "DL",
+      "market": "KOSPI",
+      "chg_pct": 17.09,
+      "nearest_track": "TRACK_E_SFP",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.95,
+      "dna": {
+        "launch_date": "2026-12-07",
+        "missed": true,
+        "launch_vol_x": 2.917,
+        "pre_bb_width": 21.078,
+        "pre_dry": 2.745,
+        "pre_rsi": 45.89,
+        "dist_ma20": 13.48
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "025770",
+      "name": "한국정보통신",
+      "market": "KOSDAQ",
+      "chg_pct": 21.09,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.69,
+      "dna": {
+        "launch_date": "2026-12-07",
+        "missed": true,
+        "launch_vol_x": 65.795,
+        "pre_bb_width": 4.481,
+        "pre_dry": 15.866,
+        "pre_rsi": 84.76,
+        "dist_ma20": 25.6
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "041020",
+      "name": "폴라리스오피스",
+      "market": "KOSDAQ",
+      "chg_pct": 19.49,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.76,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 1.463,
+        "pre_bb_width": 13.68,
+        "pre_dry": 0.69,
+        "pre_rsi": 61.08,
+        "dist_ma20": 9.41
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "041460",
+      "name": "한국전자인증",
+      "market": "KOSDAQ",
+      "chg_pct": 29.86,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.19,
+      "dna": {
+        "launch_date": "2026-12-04",
+        "missed": true,
+        "launch_vol_x": 180.747,
+        "pre_bb_width": 9.652,
+        "pre_dry": 1.715,
+        "pre_rsi": 79.56,
+        "dist_ma20": 18.74
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "042510",
+      "name": "라온시큐어",
+      "market": "KOSDAQ",
+      "chg_pct": 19.38,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.6,
+      "dna": {
+        "launch_date": "2026-12-07",
+        "missed": true,
+        "launch_vol_x": 1.671,
+        "pre_bb_width": 43.731,
+        "pre_dry": 1.421,
+        "pre_rsi": 70.57,
+        "dist_ma20": 49.46
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "052400",
+      "name": "코나아이",
+      "market": "KOSDAQ",
+      "chg_pct": 18.5,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.67,
+      "dna": {
+        "launch_date": "2026-12-07",
+        "missed": true,
+        "launch_vol_x": 8.846,
+        "pre_bb_width": 14.3,
+        "pre_dry": 4.387,
+        "pre_rsi": 75.75,
+        "dist_ma20": 46.24
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "053300",
+      "name": "한국정보인증",
+      "market": "KOSDAQ",
+      "chg_pct": 29.93,
+      "nearest_track": "TRACK_D_DYNAMIC_DNA",
+      "tags": [],
+      "rr_viable_1to3": true,
+      "pre_entry_rr": 5.43,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": false,
+        "launch_vol_x": 4.366,
+        "pre_bb_width": 15.808,
+        "pre_dry": 4.435,
+        "pre_rsi": 60.67,
+        "dist_ma20": 17.34
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "054920",
+      "name": "한컴위드",
+      "market": "KOSDAQ",
+      "chg_pct": 26.27,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.81,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 15.123,
+        "pre_bb_width": 21.513,
+        "pre_dry": 5.886,
+        "pre_rsi": 81.3,
+        "dist_ma20": 35.64
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "067920",
+      "name": "이글루",
+      "market": "KOSDAQ",
+      "chg_pct": 29.93,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.35,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 1.413,
+        "pre_bb_width": 18.379,
+        "pre_dry": 1.294,
+        "pre_rsi": 61.53,
+        "dist_ma20": 17.11
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "115500",
+      "name": "케이씨에스",
+      "market": "KOSDAQ",
+      "chg_pct": 18.81,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.77,
+      "dna": {
+        "launch_date": "2026-12-01",
+        "missed": true,
+        "launch_vol_x": 30.631,
+        "pre_bb_width": 19.579,
+        "pre_dry": 4.789,
+        "pre_rsi": 83.1,
+        "dist_ma20": 36.09
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "136540",
+      "name": "윈스테크넷",
+      "market": "KOSDAQ",
+      "chg_pct": 29.92,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.19,
+      "dna": {
+        "launch_date": "2026-12-07",
+        "missed": true,
+        "launch_vol_x": 17.433,
+        "pre_bb_width": 17.664,
+        "pre_dry": 2.104,
+        "pre_rsi": 62.71,
+        "dist_ma20": 36.48
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "158430",
+      "name": "아톤",
+      "market": "KOSDAQ",
+      "chg_pct": 29.89,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.1,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 10.909,
+        "pre_bb_width": 32.037,
+        "pre_dry": 7.912,
+        "pre_rsi": 62.46,
+        "dist_ma20": 47.81
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "170790",
+      "name": "파이오링크",
+      "market": "KOSDAQ",
+      "chg_pct": 30.0,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.35,
+      "dna": {
+        "launch_date": "2026-12-01",
+        "missed": true,
+        "launch_vol_x": 1.454,
+        "pre_bb_width": 25.794,
+        "pre_dry": 1.102,
+        "pre_rsi": 77.41,
+        "dist_ma20": 28.33
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "192250",
+      "name": "케이사인",
+      "market": "KOSDAQ",
+      "chg_pct": 16.68,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.18,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 32.444,
+        "pre_bb_width": 16.112,
+        "pre_dry": 1.969,
+        "pre_rsi": 63.84,
+        "dist_ma20": 41.19
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "263860",
+      "name": "지니언스",
+      "market": "KOSDAQ",
+      "chg_pct": 29.96,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.21
+    },
+    {
+      "date": "2026-12-07",
+      "code": "290270",
+      "name": "휴네시온",
+      "market": "KOSDAQ",
+      "chg_pct": 29.88,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB",
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 1.1,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 1.691,
+        "pre_bb_width": 11.454,
+        "pre_dry": 1.027,
+        "pre_rsi": 60.54,
+        "dist_ma20": 11.25
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "331740",
+      "name": "아우토크립트",
+      "market": "KOSDAQ",
+      "chg_pct": 29.85,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.2,
+      "dna": {
+        "launch_date": "2026-12-01",
+        "missed": true,
+        "launch_vol_x": 2.916,
+        "pre_bb_width": 21.851,
+        "pre_dry": 0.967,
+        "pre_rsi": 68.64,
+        "dist_ma20": 16.74
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "356890",
+      "name": "싸이버원",
+      "market": "KOSDAQ",
+      "chg_pct": 23.67,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.3,
+      "dna": {
+        "launch_date": "2026-12-03",
+        "missed": true,
+        "launch_vol_x": 3.733,
+        "pre_bb_width": 13.251,
+        "pre_dry": 0.703,
+        "pre_rsi": 60.0,
+        "dist_ma20": 14.39
+      }
+    },
+    {
+      "date": "2026-12-07",
+      "code": "443670",
+      "name": "에스피소프트",
+      "market": "KOSDAQ",
+      "chg_pct": 22.38,
+      "nearest_track": "TRACK_A_VCP",
+      "tags": [
+        "SECTOR_SYNC"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.26
+    },
+    {
+      "date": "2026-12-07",
+      "code": "456010",
+      "name": "아이씨티케이",
+      "market": "KOSDAQ",
+      "chg_pct": 17.21,
+      "nearest_track": "TRACK_B_PULLBACK",
+      "tags": [
+        "GAP_BREAKAWAY",
+        "UPPER_SHADOW_ABSORB"
+      ],
+      "rr_viable_1to3": false,
+      "pre_entry_rr": 0.18,
+      "dna": {
+        "launch_date": "2026-12-01",
+        "missed": true,
+        "launch_vol_x": 13.749,
+        "pre_bb_width": 29.748,
+        "pre_dry": 1.67,
+        "pre_rsi": 85.84,
+        "dist_ma20": 62.58
+      }
     }
   ]
 }

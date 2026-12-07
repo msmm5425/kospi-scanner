@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 15:03:44 KST",
+  "updated_at": "2026-12-07 17:29:01 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 7,
+  "learning_days": 10,
   "sample_counts": {
-    "live_total": 4,
+    "live_total": 9,
     "live_completed": 0,
     "live_winners": 0,
     "bootstrap_completed": 3,
@@ -39,32 +39,32 @@
   "demoted_track_d_until": {},
   "dynamic_dna_formula": {
     "enabled": true,
-    "sample_count": 47,
-    "missed_count": 46,
-    "launch_vol_min": 1.88,
+    "sample_count": 65,
+    "missed_count": 63,
+    "launch_vol_min": 1.86,
     "bb_width_max": 24.0,
     "vol_dry_max": 0.95,
-    "pre_rsi_min": 43.5,
-    "pre_rsi_max": 68.9,
+    "pre_rsi_min": 47.7,
+    "pre_rsi_max": 72.0,
     "ma20_1d_dist_min": 4.0,
     "ma20_1d_dist_max": 18.0,
-    "dominant_tag": "GAP_BREAKAWAY",
-    "updated_date": "2026-12-04"
+    "dominant_tag": "UPPER_SHADOW_ABSORB",
+    "updated_date": "2026-12-07"
   },
   "toxic_patterns": {
     "TRACK_C_TURNAROUND|WEAK": {
       "count": 2,
-      "eff_n": 0.39,
-      "smoothed_loss_rate": 0.536,
+      "eff_n": 0.34,
+      "smoothed_loss_rate": 0.532,
       "blocked": false,
-      "reason": "손실률 54% (유효표본 0.4)"
+      "reason": "손실률 53% (유효표본 0.3)"
     },
     "TRACK_B_PULLBACK|WEAK": {
       "count": 1,
-      "eff_n": 0.48,
-      "smoothed_loss_rate": 0.543,
+      "eff_n": 0.41,
+      "smoothed_loss_rate": 0.538,
       "blocked": false,
-      "reason": "손실률 54% (유효표본 0.5)"
+      "reason": "손실률 54% (유효표본 0.4)"
     }
   },
   "phase4_policy": {
@@ -141,6 +141,18 @@
     },
     {
       "date": "2026-12-04",
+      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
+      "effective_completed": 3,
+      "effective_winners": 0,
+      "win_3r_rate": 0.0,
+      "avg_mfe": 2.64,
+      "promoted_track_d": [],
+      "dynamic_dna_enabled": true,
+      "phase4_active": false,
+      "adjustments": []
+    },
+    {
+      "date": "2026-12-07",
       "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
       "effective_completed": 3,
       "effective_winners": 0,
