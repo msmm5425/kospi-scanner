@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 11:08:10 KST",
+  "updated_at": "2026-12-07 12:16:53 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -612,6 +612,84 @@
         "orgn_today": 0,
         "frgn_3d": 264559,
         "orgn_3d": 56250,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261207_214180_D",
+      "signal_date": "2026-12-07",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "REGULAR",
+      "code": "214180",
+      "name": "헥토이노베이션",
+      "track": "TRACK_D_DYNAMIC_DNA",
+      "track_label": "Track D (GAP_BREAKAWAY · 자동DNA)",
+      "entry_price": 16200,
+      "max_entry_price": 16260,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "12:15 KST",
+        "regular_ref_date": "2026-12-07",
+        "regular_entry_price": 16200,
+        "max_entry_price": 16260,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W 10MA지지 | 5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 15210,
+        "risk_pct": 6.11,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 4.91,
+        "is_blue_sky": true,
+        "max_entry_price": 16260
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "chg_pct": 6.79,
+        "marcap_uk": 2120.5,
+        "trading_val_uk": 34.3,
+        "turn_mc_pct": 1.62,
+        "turnover_override_used": false,
+        "atr14_pct": 4.27,
+        "rs_20d_diff": 20.49,
+        "rs_60d_diff": 25.42,
+        "vol_ratio_20d": 286.3,
+        "upper_wick_ratio": 0.256,
+        "ppo_1d": 4.64,
+        "ppo_1w": -3.54,
+        "weekly_tag": "1W 10MA지지",
+        "mtf_status": "1W 10MA지지 | 5m MSS",
+        "intraday_vwap_ok": false,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 71570,
+        "orgn_3d": -8382,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
