@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 14:49:25 KST",
+  "updated_at": "2026-12-07 15:03:44 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -634,7 +634,17 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": true,
+        "checked_at": "15:02 KST",
+        "closing_price": 24250,
+        "closing_chg_pct": 6.36,
+        "closing_wick": 0.25,
+        "closing_rr": 4.04,
+        "closing_score": 75.5,
+        "invalidate_reasons": []
+      }
     },
     {
       "signal_id": "20261207_214180_D",
@@ -712,7 +722,20 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:02 KST",
+        "closing_price": 16460,
+        "closing_chg_pct": 8.5,
+        "closing_wick": 0.067,
+        "closing_rr": 3.74,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "15:00 종가 리스크 초과 (7.59% > 6.5%)",
+          "추격 상한 초과 (16,460원 > 16,260원)"
+        ]
+      }
     },
     {
       "signal_id": "20261207_298050_A",
@@ -790,7 +813,19 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:02 KST",
+        "closing_price": 181200,
+        "closing_chg_pct": 4.32,
+        "closing_wick": 0.568,
+        "closing_rr": 6.35,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "윗꼬리 과다 (0.57 > 0.46)"
+        ]
+      }
     },
     {
       "signal_id": "20261207_003550_D",
@@ -868,7 +903,17 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": true,
+        "checked_at": "15:02 KST",
+        "closing_price": 103500,
+        "closing_chg_pct": 7.48,
+        "closing_wick": 0.326,
+        "closing_rr": 2.8,
+        "closing_score": 50.6,
+        "invalidate_reasons": []
+      }
     }
   ]
 }
