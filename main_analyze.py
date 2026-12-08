@@ -44,16 +44,22 @@ def main(argv: list[str] | None = None) -> int:
         raise
 
 
+def _is_date_analyzed(store_obj: Any, date_str: str) -> bool:
+    if not date_str:
+        return False
+    lp_now = store_obj.load_learning_profile()
+    top20_hist = store_obj.load_top20_doc().get("history") or []
+    return any(h.get("date") == date_str for h in top20_hist) and any(
+        d.get("date") == date_str for d in (lp_now.get("daily_history") or [])
+    )
+
+
 def _run_main(args: argparse.Namespace) -> int:
     # 백업 크론 중복 실행 시 금일 완료 이력이 이미 저장되어 있으면 API 호출·중복 알림 없이 즉시 스킵
-    today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
+    now_kst = datetime.now(tz=KST)
+    today_kst = now_kst.strftime("%Y-%m-%d")
     if args.skip_if_done_today and args.date is None and not args.force and not args.dry_run:
-        lp_now = default_repo.load_learning_profile()
-        top20_hist = default_repo.load_top20_doc().get("history") or []
-        done_today = any(h.get("date") == today_kst for h in top20_hist) and any(
-            d.get("date") == today_kst for d in (lp_now.get("daily_history") or [])
-        )
-        if done_today:
+        if _is_date_analyzed(default_repo, today_kst):
             print(f"[ANALYZE 스킵] {today_kst} 장마감 분석·자동학습이 이미 완료되었습니다.")
             return 0
 
@@ -61,12 +67,29 @@ def _run_main(args: argparse.Namespace) -> int:
     notifier = TelegramNotifier(dry_run=args.dry_run or settings.dry_run)
 
     # 평일 한국 공휴일 등 KRX 비개장일 중복 분석·알림 방지
+    # 단, GitHub Actions 지연 등으로 자정 넘어 새벽/비개장 구간에 실행됐고 직전 거래일 분석이 아직 누락된 경우 자동 복구
     if args.date is None and not args.force:
         idx_df = provider.get_index_ohlcv(bars=5)
         latest_idx_date = str(idx_df["date"].iloc[-1]) if not idx_df.empty else ""
         if latest_idx_date != today_kst:
-            print(f"[ANALYZE 스킵] 오늘은 KRX 휴장일/비개장일입니다 (오늘={today_kst}, 최근 거래일={latest_idx_date}).")
-            return 0
+            done_latest = _is_date_analyzed(default_repo, latest_idx_date)
+            can_catchup = (
+                bool(latest_idx_date)
+                and (not done_latest)
+                and (
+                    now_kst.hour < 9
+                    or now_kst.weekday() >= 5
+                    or not provider.is_trading_day(today_kst)
+                )
+            )
+            if not can_catchup:
+                print(
+                    f"[ANALYZE 스킵] 오늘은 KRX 휴장일/비개장일입니다 (오늘={today_kst}, 최근 거래일={latest_idx_date})."
+                )
+                return 0
+            print(
+                f"[ANALYZE 지연복구] 직전 거래일({latest_idx_date}) 장마감 분석 미완료 -> 자동 소급 실행 (실행시각 {today_kst} {now_kst.strftime('%H:%M')} KST)"
+            )
 
     existing_signals = default_repo.get_signals()
     has_bootstrapped = any(

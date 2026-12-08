@@ -2411,3 +2411,63 @@ def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) ->
     )
     res_pass = run_scan(provider=prov_pass, storage=store2, now_kst=datetime(2026, 12, 3, 14, 0, tzinfo=KST), send_notifications=False)
     assert len(res_pass["signals"]) == 1
+
+
+
+def test_main_analyze_delayed_cron_catchup_and_holiday_skip(tmp_path) -> None:
+    """자정 넘어 새벽 실행 시 미완료 직전 거래일은 자동 소급 복구하고, 이미 완료된 공휴일은 정상 스킵함을 검증한다."""
+    import main_analyze as ma_mod
+
+    store = StorageRepo(data_dir=tmp_path)
+    dates = _trading_dates(40, end="2025-12-08")
+    idx_df = _make_index_df(dates, weak=False)
+    prev_day = dates[-1]  # 2025-12-08 (always past relative to today_kst)
+
+    class _FakeDelayedProvider(MockProvider):
+        def is_trading_day(self, date_str: str | None = None) -> bool:
+            return False
+
+    fake_prov = _FakeDelayedProvider(universe=[], ohlcv_map={}, supply_map={}, index_df=idx_df)
+
+    orig_repo = ma_mod.default_repo
+    orig_create = ma_mod.create_provider
+    orig_err = ma_mod.update_error_logs
+    orig_top = ma_mod.analyze_top20
+    orig_learn = ma_mod.run_auto_learning
+    calls = {"top": 0, "learn": 0}
+    try:
+        ma_mod.default_repo = store
+        ma_mod.create_provider = lambda **_kw: fake_prov
+        ma_mod.update_error_logs = lambda **_kw: {"updated": 0, "completed": 0, "details": []}
+
+        def _fake_top(**_kw):
+            calls["top"] += 1
+            store.upsert_top20_day({"date": prev_day, "top20_count": 20, "hit_count": 0, "miss_count": 20, "hit_rate_pct": 0.0, "hits": [], "misses": []})
+            return {"summary": {"date": prev_day, "hit_count": 0, "top20_count": 20, "hit_rate_pct": 0.0, "hits": [], "misses": []}, "pattern_entries_added": 0}
+
+        def _fake_learn(**_kw):
+            calls["learn"] += 1
+            lp = store.load_learning_profile()
+            lp["daily_history"] = [{"date": prev_day, "effective_completed": 1}]
+            store.save_learning_profile(lp)
+            return {"sample_counts": {"effective_completed": 1}, "phase4_policy": {"phase4_active": False}}
+
+        ma_mod.analyze_top20 = _fake_top
+        ma_mod.run_auto_learning = _fake_learn
+
+        # 1) 직전 거래일 분석 미완료 + 비개장/새벽 구간 -> 자동 소급 실행
+        rc1 = ma_mod.main(["--no-notify"])
+        assert rc1 == 0
+        assert calls["top"] == 1
+        assert calls["learn"] == 1
+
+        # 2) 직전 거래일 이미 완료된 상태에서 공휴일/새벽 재호출 -> 중복 실행 없이 스킵
+        rc2 = ma_mod.main(["--no-notify"])
+        assert rc2 == 0
+        assert calls["top"] == 1
+    finally:
+        ma_mod.default_repo = orig_repo
+        ma_mod.create_provider = orig_create
+        ma_mod.update_error_logs = orig_err
+        ma_mod.analyze_top20 = orig_top
+        ma_mod.run_auto_learning = orig_learn
