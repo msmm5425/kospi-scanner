@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-08 16:54:45 KST",
+  "updated_at": "2026-12-08 17:53:58 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -1125,6 +1125,84 @@
         "orgn_today": 17786,
         "frgn_3d": -15809,
         "orgn_3d": 18837,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261208_232680_B",
+      "signal_date": "2026-12-08",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "AFTERMARKET",
+      "code": "232680",
+      "name": "라온로보틱스",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (기준봉 눌림목 재점화)",
+      "entry_price": 15090,
+      "max_entry_price": 15090,
+      "session_info": {
+        "session": "AFTERMARKET",
+        "captured_time_kst": "17:51 KST",
+        "regular_ref_date": "2026-12-08",
+        "regular_entry_price": 15090,
+        "max_entry_price": 15090,
+        "ext_ref_price": 15090,
+        "ext_gap_vs_regular_pct": 0.0,
+        "ext_market_code": "UN",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 14110,
+        "risk_pct": 6.49,
+        "nearest_resistance_price": 17690,
+        "clear_upside_pct": 17.23,
+        "projected_rr": 2.65,
+        "is_blue_sky": false,
+        "max_entry_price": 15090
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "chg_pct": 4.0,
+        "marcap_uk": 1997.9,
+        "trading_val_uk": 148.8,
+        "turn_mc_pct": 7.45,
+        "turnover_override_used": false,
+        "atr14_pct": 8.36,
+        "rs_20d_diff": 32.68,
+        "rs_60d_diff": 73.19,
+        "vol_ratio_20d": 103.9,
+        "upper_wick_ratio": 0.42,
+        "ppo_1d": 8.31,
+        "ppo_1w": 2.76,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": -82175,
+        "orgn_today": -1685,
+        "frgn_3d": -33390,
+        "orgn_3d": 29130,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
