@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-09 18:21:44 KST",
+  "updated_at": "2026-12-10 06:51:19 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -53,7 +53,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 7,
+        "days_elapsed": 8,
         "mfe_pct": 3.43,
         "mae_pct": -7.69,
         "pre_mfe_mae_pct": 0.0,
@@ -68,7 +68,7 @@
           "d1": 7380,
           "d3": 7150,
           "d5": 6910,
-          "d7": 6980,
+          "d7": 6940,
           "d10": null
         }
       },
@@ -365,7 +365,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 4,
+        "days_elapsed": 5,
         "mfe_pct": 88.01,
         "mae_pct": 3.0,
         "pre_mfe_mae_pct": 0.0,
@@ -379,7 +379,7 @@
         "closes": {
           "d1": 8420,
           "d3": 11000,
-          "d5": null,
+          "d5": 10000,
           "d7": null,
           "d10": null
         }
@@ -458,7 +458,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 4,
+        "days_elapsed": 5,
         "mfe_pct": 0.0,
         "mae_pct": -7.7,
         "pre_mfe_mae_pct": 0.0,
@@ -472,7 +472,7 @@
         "closes": {
           "d1": 9550,
           "d3": 9650,
-          "d5": null,
+          "d5": 9710,
           "d7": null,
           "d10": null
         }
@@ -549,7 +549,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 4,
+        "days_elapsed": 5,
         "mfe_pct": 1.26,
         "mae_pct": -3.86,
         "pre_mfe_mae_pct": -3.86,
@@ -563,7 +563,7 @@
         "closes": {
           "d1": 61900,
           "d3": 63600,
-          "d5": null,
+          "d5": 63500,
           "d7": null,
           "d10": null
         }
@@ -630,7 +630,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 6.12,
         "mae_pct": -2.04,
         "pre_mfe_mae_pct": -2.04,
@@ -643,7 +643,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 25900,
-          "d3": null,
+          "d3": 25800,
           "d5": null,
           "d7": null,
           "d10": null
@@ -721,7 +721,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 4.51,
         "mae_pct": -5.0,
         "pre_mfe_mae_pct": -5.0,
@@ -734,7 +734,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 16670,
-          "d3": null,
+          "d3": 16720,
           "d5": null,
           "d7": null,
           "d10": null
@@ -815,7 +815,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 0.54,
         "mae_pct": -5.64,
         "pre_mfe_mae_pct": -3.47,
@@ -828,7 +828,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 181800,
-          "d3": null,
+          "d3": 179100,
           "d5": null,
           "d7": null,
           "d10": null
@@ -908,7 +908,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 7.43,
         "mae_pct": -1.54,
         "pre_mfe_mae_pct": -1.54,
@@ -921,7 +921,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 108000,
-          "d3": null,
+          "d3": 108500,
           "d5": null,
           "d7": null,
           "d10": null
@@ -999,7 +999,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 0.0,
         "mae_pct": -2.48,
         "pre_mfe_mae_pct": 0.0,
@@ -1012,7 +1012,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 16780,
-          "d3": null,
+          "d3": 16930,
           "d5": null,
           "d7": null,
           "d10": null
@@ -1080,7 +1080,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 1,
+        "days_elapsed": 2,
         "mfe_pct": 2.54,
         "mae_pct": -4.93,
         "pre_mfe_mae_pct": -4.93,
@@ -1092,7 +1092,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 66100,
+          "d1": 65900,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -1161,7 +1161,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 1,
+        "days_elapsed": 2,
         "mfe_pct": 3.45,
         "mae_pct": 1.52,
         "pre_mfe_mae_pct": 0.0,
@@ -1173,7 +1173,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 37000,
+          "d1": 37200,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -1242,7 +1242,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 1,
+        "days_elapsed": 2,
         "mfe_pct": 4.57,
         "mae_pct": -1.26,
         "pre_mfe_mae_pct": -1.26,
@@ -1254,7 +1254,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 15180,
+          "d1": 15190,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -1323,16 +1323,19 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 0,
-        "mfe_pct": 0.0,
-        "mae_pct": 0.0,
+        "days_elapsed": 1,
+        "mfe_pct": -0.89,
+        "mae_pct": -0.89,
+        "pre_mfe_mae_pct": 0.0,
+        "stopped_out": false,
+        "stop_day": null,
         "max_r_multiple": 0.0,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": null,
+          "d1": 39100,
           "d3": null,
           "d5": null,
           "d7": null,
