@@ -2674,7 +2674,7 @@ def test_public_security_quant_math_path_aware_error_log_and_anti_deadlock(tmp_p
     lp["adaptive_params"]["max_upper_wick_ratio"] = round(settings.max_upper_wick_ratio - 0.04, 4)
     lp["adaptive_params"]["min_projected_rr"] = round(settings.min_projected_rr + 0.2, 4)
     store_sec.save_learning_profile(lp)
-    raw_disk = json.loads(store_sec.learning_profile_path.read_text(encoding="utf-8"))
+    raw_disk = json.loads(store_sec.learning_path.read_text(encoding="utf-8"))
     raw_ap = raw_disk["adaptive_params"]
     for forbidden_key in (
         "max_upper_wick_ratio",
@@ -2741,8 +2741,9 @@ def test_public_security_quant_math_path_aware_error_log_and_anti_deadlock(tmp_p
         for m in range(30)
     ]
     bars_1m.append({"time": "153000", "open": 10_160.0, "high": 10_170.0, "low": 10_155.0, "close": 10_165.0, "volume": 5_000.0, "amount": 50_825_000.0})
-    intra_res = evaluate_intraday_confirmation(pd.DataFrame(bars_1m), daily_close=10_165.0)
-    assert intra_res["allow"] is True
+    intra_res = evaluate_intraday_confirmation(pd.DataFrame(bars_1m))
+    assert intra_res["passed"] is True
+    assert intra_res["mss_5m_ok"] is True
 
     # 4. 경로 기반(Path-Aware) 오답노트 좀비 승자 차단 & D1_FAILED_FOLLOWTHROUGH 분리
     dates_el = _trading_dates(45, end="2026-12-09")
