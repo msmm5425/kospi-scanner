@@ -1250,6 +1250,7 @@ def test_parallel_scanner_early_safety_filter_and_kis_thread_safety(monkeypatch)
 
 
 def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
+    from config.settings import settings
     from strategies.common_gate import evaluate_common_gate
     from strategies.track_a_vcp import evaluate_track_a
     from strategies.track_b_pullback import evaluate_track_b
@@ -1259,17 +1260,24 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
     idx_df = _make_index_df(dates, weak=False)
     sup_2d = {"frgn_today": 10_000, "orgn_today": -2_000, "frgn_3d": 20_000, "orgn_3d": 0, "total_5d": 25_000, "pos_days_5d": 2, "intraday_pending": False}
 
-    # 1. Track A + Common Gate: +1.3% 돌파, 거래량 138%, 고갈 65%, 피벗 근접 97%, 윗꼬리 0.44
+    # 1. Track A + Common Gate: 설정된 임계값 부근 돌파·거래량·고갈·피벗 근접·윗꼬리 검증
     df_a = _make_track_a_vcp_df(dates)
+    dry_vol = float(round(90_000.0 * max(0.35, settings.track_a_dry_vol_ratio_max - 0.08)))
     for k in range(len(df_a) - 6, len(df_a) - 1):
-        df_a.loc[k, "volume"] = 65_000.0
-    df_a.loc[len(df_a) - 8, "high"] = round_to_tick(float(df_a.loc[len(df_a) - 8, "high"]) * 1.028)
+        df_a.loc[k, "volume"] = dry_vol
     prev_c = float(df_a.iloc[-2]["close"])
+    target_chg_mult = 1.0 + max(0.018, (settings.min_chg_pct + 0.4) / 100.0)
     o_a = round_to_tick(prev_c * 1.001)
-    c_a = round_to_tick(prev_c * 1.013)
-    h_a = round_to_tick(c_a + (c_a - o_a) * 0.72)  # 윗꼬리 비율 ~0.42 <= 0.46
+    c_a = round_to_tick(prev_c * target_chg_mult, mode="up")
+    target_pivot = round_to_tick(c_a / min(0.995, settings.track_a_pivot_proximity_min + 0.008), mode="down")
+    cur_pre15_max = float(df_a.iloc[-16:-1]["high"].max())
+    if target_pivot > cur_pre15_max:
+        df_a.loc[len(df_a) - 8, "high"] = target_pivot
+    target_wick = max(0.15, settings.max_upper_wick_ratio - 0.06)
+    h_a = max(c_a, round_to_tick(c_a + (c_a - o_a) * (target_wick / max(0.1, 1.0 - target_wick)), mode="down"))
     l_a = o_a
-    vol_a = 136_000.0
+    vma_a = float(df_a["volume"].iloc[-21:-1].mean())
+    vol_a = float(round(vma_a * (settings.track_a_breakout_vol_ratio_min + 0.12)))
     df_a.loc[df_a.index[-1], ["open", "high", "low", "close", "volume", "amount"]] = [o_a, h_a, l_a, c_a, vol_a, c_a * vol_a]
     df_a_ind = compute_indicators(df_a)
     gate_a = evaluate_common_gate(df_a_ind, idx_df, trading_val=float(df_a_ind.iloc[-1]["amount"]), marcap_krw=5e11)
@@ -1277,17 +1285,18 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
     res_a = evaluate_track_a(df_a_ind, sup_2d)
     assert res_a["passed"] is True, res_a["failed_reasons"]
 
-    # 2. Track B: +8.0% (2.0x) 기준봉, 일시적 중심-2% 흔들기 후 회복, 전일비 122% 재점화
+    # 2. Track B: 설정 기준봉 상회, 일시적 중심-2% 흔들기 후 회복, 전일비 거래량 재점화
     df_b = _make_track_b_pullback_df(dates)
     anchor_i = len(df_b) - 6
     anchor_prev_c = float(df_b.iloc[anchor_i - 1]["close"])
     b_o = round_to_tick(anchor_prev_c * 1.005)
-    b_c = round_to_tick(anchor_prev_c * 1.080)
+    b_c = round_to_tick(anchor_prev_c * (1.0 + max(0.085, (settings.track_b_anchor_min_chg_pct + 0.5) / 100.0)), mode="up")
     b_h = round_to_tick(b_c * 1.006)
     b_l = round_to_tick(b_o * 0.995)
-    b_v = 160_000.0
+    b_v = float(round(80_000.0 * max(2.10, settings.track_b_anchor_min_vol_ratio + 0.15)))
     df_b.loc[anchor_i, ["open", "high", "low", "close", "volume", "amount"]] = [b_o, b_h, b_l, b_c, b_v, b_c * b_v]
     anchor_mid = (b_o + b_c) / 2.0
+    sub_v = float(round(b_v * max(0.30, settings.track_b_adj_max_vol_vs_anchor - 0.05)))
     for k in range(anchor_i + 1, len(df_b) - 1):
         sub_c = round_to_tick(anchor_mid * (0.982 if k == len(df_b) - 3 else 1.002))
         df_b.loc[k, ["open", "high", "low", "close", "volume", "amount"]] = [
@@ -1295,40 +1304,44 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
             round_to_tick(sub_c * 1.006),
             round_to_tick(sub_c * 0.996),
             sub_c,
-            78_000.0,
-            sub_c * 78_000.0,
+            sub_v,
+            sub_c * sub_v,
         ]
     last_b_prev = float(df_b.iloc[-2]["close"])
     last_b_c = round_to_tick(max(anchor_mid * 1.015, last_b_prev * 1.025))
+    reig_v = float(round(sub_v * (settings.track_b_reignite_min_vol_vs_prev + 0.08)))
     df_b.loc[df_b.index[-1], ["open", "high", "low", "close", "volume", "amount"]] = [
         round_to_tick(last_b_prev * 1.002),
         round_to_tick(last_b_c * 1.003),
         round_to_tick(last_b_prev * 0.998),
         last_b_c,
-        96_000.0,
-        last_b_c * 96_000.0,
+        reig_v,
+        last_b_c * reig_v,
     ]
     res_b = evaluate_track_b(compute_indicators(df_b), sup_2d)
     assert res_b["passed"] is True, res_b["failed_reasons"]
 
-    # 3. Track C: 5일 중 2일 수급 + 135% 돌파 거래량
+    # 3. Track C: 5일 중 2일 수급 + 설정 기준 상회 돌파 거래량
     df_c = _make_track_c_turnaround_df(dates)
     df_c_base_ind = compute_indicators(df_c)
     vma_c = float(df_c_base_ind.iloc[-1]["vol_ma20_prev"])
-    df_c.loc[df_c.index[-1], "volume"] = round(vma_c * 1.38)
+    df_c.loc[df_c.index[-1], "volume"] = round(vma_c * (settings.track_c_breakout_vol_ratio_min + 0.08))
     df_c.loc[df_c.index[-1], "amount"] = float(df_c.loc[df_c.index[-1], "close"]) * float(df_c.loc[df_c.index[-1], "volume"])
     res_c = evaluate_track_c(compute_indicators(df_c), sup_2d)
     assert res_c["passed"] is True, res_c["failed_reasons"]
 
-    # 4. R:R 기하학: +12.5% 매물대 저항 & -5.0% 손절 -> R:R ~2.50 (2.3+ 통과), -5.6% 손절 -> ~2.23 탈락
+    # 4. R:R 기하학: 설정된 최소 상단 공백·손익비 경계 통과 vs 미달 검증
     df_rr = _make_track_a_vcp_df(dates)
     entry_rr = float(df_rr.iloc[-1]["close"])
+    target_up_pct = max(12.5, settings.min_clear_upside_pct + 2.5)
     df_rr.loc[len(df_rr) - 35, "volume"] = 500_000.0
-    df_rr.loc[len(df_rr) - 35, "high"] = round_to_tick(entry_rr * 1.125, mode="up")
+    df_rr.loc[len(df_rr) - 35, "high"] = round_to_tick(entry_rr * (1.0 + target_up_pct / 100.0), mode="up")
     df_rr_ind = compute_indicators(df_rr)
-    rr_pass = evaluate_rr_geometry(df_rr_ind, entry_rr, entry_rr * 0.95, "TRACK_A_VCP")
+    pass_risk_pct = min(settings.track_a_max_risk_pct - 0.8, target_up_pct / (settings.min_projected_rr + 0.35))
+    fail_risk_pct = min(settings.track_a_max_risk_pct - 0.2, target_up_pct / max(1.0, settings.min_projected_rr - 0.35))
+    rr_pass = evaluate_rr_geometry(df_rr_ind, entry_rr, entry_rr * (1.0 - pass_risk_pct / 100.0), "TRACK_A_VCP")
     assert rr_pass["passed"] is True, rr_pass["failed_reasons"]
-    rr_fail = evaluate_rr_geometry(df_rr_ind, entry_rr, entry_rr * 0.942, "TRACK_A_VCP")
+    rr_fail = evaluate_rr_geometry(df_rr_ind, entry_rr, entry_rr * (1.0 - fail_risk_pct / 100.0), "TRACK_A_VCP")
     assert rr_fail["passed"] is False
 
     # 5. Track A 계단식 상승 돌파(5일 전 저가 ~9.5% 아래) 시 돌파 봉 저가/1*ATR로 타이트 손절 적용 확인
@@ -1348,7 +1361,7 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
     df_stair.loc[df_stair.index[-1], ["open", "high", "low", "close", "volume", "amount"]] = [st_o, st_h, st_l, st_c, 280_000.0, st_c * 280_000.0]
     st_res = evaluate_track_a(compute_indicators(df_stair), sup_2d)
     assert st_res["passed"] is True, st_res["failed_reasons"]
-    assert ((st_c - float(st_res["invalidation_raw"])) / st_c * 100.0) <= 6.5
+    assert ((st_c - float(st_res["invalidation_raw"])) / st_c * 100.0) <= settings.track_a_max_risk_pct
 
 
 def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path) -> None:
@@ -1602,16 +1615,18 @@ def test_track_c_stop_track_b_msg_kis_ohlcv_fallback_and_monday_bootstrap(tmp_pa
     dates = _trading_dates(160, end="2026-11-27")
     sup_2d = {"frgn_today": 10_000, "orgn_today": 5_000, "frgn_3d": 20_000, "orgn_3d": 10_000, "total_5d": 35_000, "pos_days_5d": 3, "intraday_pending": False}
 
-    # 1. Track C: 10일 박스 최저가가 -15% 이상 깊어도 당일 60MA 돌파 스윙봉이면 손절선을 7.5% 이내로 타이트 정렬
+    # 1. Track C: 10일 박스 최저가가 -15% 이상 깊어도 당일 60MA 돌파 스윙봉이면 손절선을 허용 상한 이내로 타이트 정렬
+    from config.settings import settings
+
     df_c = _make_track_c_turnaround_df(dates)
     vma_c = float(compute_indicators(df_c).iloc[-1]["vol_ma20_prev"])
-    df_c.loc[df_c.index[-1], "volume"] = round(vma_c * 1.45)
+    df_c.loc[df_c.index[-1], "volume"] = round(vma_c * (settings.track_c_breakout_vol_ratio_min + 0.08))
     df_c.loc[df_c.index[-1], "amount"] = float(df_c.loc[df_c.index[-1], "close"]) * float(df_c.loc[df_c.index[-1], "volume"])
     df_c.loc[len(df_c) - 8, "low"] = 23_000.0  # box_low_10d ~ -21.8% 아래
     res_c = evaluate_track_c(compute_indicators(df_c), sup_2d)
     assert res_c["passed"] is True, res_c["failed_reasons"]
     close_c = float(df_c.iloc[-1]["close"])
-    assert ((close_c - float(res_c["invalidation_raw"])) / close_c * 100.0) <= 7.5
+    assert ((close_c - float(res_c["invalidation_raw"])) / close_c * 100.0) <= settings.track_c_max_risk_pct
 
     # 2. Track B: 조정 중 기준봉 중심 이탈 후 종가 회복 시 '조정 중 기준봉 중심(...) 이탈' 표기 확인
     df_b = _make_track_b_pullback_df(dates)
@@ -2486,20 +2501,25 @@ def test_security_override_log_masking_storage_compact_and_loop_cache(tmp_path, 
     )
     from engines.scanner import _LoopSessionCacheProvider
 
-    # 1. Secret 전략 파라미터 오버라이드 & 직렬화 (격리된 Settings 인스턴스로 전역 오염 방지)
+    # 1. Secret 전략 파라미터 오버라이드 & 공개 중립 기본값 확인 (격리된 Settings 인스턴스로 전역 오염 방지)
     iso = Settings()
+    assert iso.min_projected_rr == 2.5
+    assert iso.min_turnover_marcap_ratio_pct == 1.5
+    assert iso.track_a_vcp_ratio_max == 0.80
     exported = export_current_strategy_params_dict(iso)
     assert "min_projected_rr" in exported and "track_a_vcp_ratio_max" in exported
     assert apply_strategy_params_override("{bad-json", target=iso) is False
     orig_extra = dict(STRATEGY_EXTRA_PARAMS)
     try:
         ok = apply_strategy_params_override(
-            '{"min_projected_rr": 2.9, "track_a_vcp_ratio_max": 0.77, "extra_params": {"custom_flag": 42}}',
+            '{"min_projected_rr": 2.9, "min_turnover_marcap_ratio_pct": 1.8, "track_a_vcp_ratio_max": 0.77, "weak_regime_index_drop_pct": -2.5, "extra_params": {"custom_flag": 42}}',
             target=iso,
         )
         assert ok is True
         assert iso.min_projected_rr == 2.9
+        assert iso.min_turnover_marcap_ratio_pct == 1.8
         assert iso.track_a_vcp_ratio_max == 0.77
+        assert iso.weak_regime_index_drop_pct == -2.5
         assert get_strategy_param("custom_flag") == 42
     finally:
         STRATEGY_EXTRA_PARAMS.clear()

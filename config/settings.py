@@ -110,53 +110,53 @@ class Settings:
     kosdaq_min_marcap_krw: int = 100_000_000_000 # KOSDAQ 1,000억 원
     kosdaq_max_marcap_krw: int = 20_000_000_000_000  # KOSDAQ 20조 원
     top20_min_trading_val_krw: int = 3_000_000_000  # TOP 20 상승률 랭킹 조회 하한(30억 원)
-    min_turnover_marcap_ratio_pct: float = 1.2      # 시총 대비 회전율(거래대금/시총) 예외 통과 기준(%)
-    turnover_exception_abs_floor_krw: int = 800_000_000  # 회전율 예외 시에도 최소 거래대금 8억 원 바닥선 유지
+    min_turnover_marcap_ratio_pct: float = 1.5      # 공개 중립 기본값 (실전 수치는 KOSPI_STRATEGY_PARAMS_JSON 주입)
+    turnover_exception_abs_floor_krw: int = 1_000_000_000  # 공개 중립 기본값 (실전 수치는 Secret 주입)
     excluded_name_keywords: tuple[str, ...] = (
         "스팩", "SPAC", "리츠", "REIT", "ETF", "ETN", "인버스", "레버리지",
         "우B", "우C", "우(", "우선주", "선물", "채권", "합성", "TR",
     )
 
-    # 공통 관문 임계값 (퀀트 실전 균형 완화)
-    min_chg_pct: float = 1.0
-    max_chg_pct: float = 12.5
-    max_upper_wick_ratio: float = 0.46
-    max_disparity_20_pct: float = 120.0
-    weak_regime_index_drop_pct: float = -1.5
+    # 공통 관문 임계값 (공개 중립 기본값 — 실전 수치는 GitHub Secret KOSPI_STRATEGY_PARAMS_JSON으로 주입)
+    min_chg_pct: float = 1.5
+    max_chg_pct: float = 15.0
+    max_upper_wick_ratio: float = 0.40
+    max_disparity_20_pct: float = 115.0
+    weak_regime_index_drop_pct: float = -2.0
     index_bars: int = 100
     ohlcv_bars: int = 150
     supply_days: int = 5
 
-    # Track A (VCP 타이트 돌파)
-    track_a_vcp_ratio_max: float = 0.85
-    track_a_dry_vol_ratio_max: float = 0.75
-    track_a_breakout_vol_ratio_min: float = 1.30
-    track_a_pivot_proximity_min: float = 0.960
+    # Track A (VCP 타이트 돌파 — 공개 중립 기본값)
+    track_a_vcp_ratio_max: float = 0.80
+    track_a_dry_vol_ratio_max: float = 0.70
+    track_a_breakout_vol_ratio_min: float = 1.50
+    track_a_pivot_proximity_min: float = 0.980
     track_a_atr_mult: float = 1.5
-    track_a_max_risk_pct: float = 6.5
+    track_a_max_risk_pct: float = 6.0
 
-    # Track B (기준봉 눌림목 재점화)
-    track_b_anchor_min_chg_pct: float = 7.5
-    track_b_anchor_min_vol_ratio: float = 1.80
+    # Track B (기준봉 눌림목 재점화 — 공개 중립 기본값)
+    track_b_anchor_min_chg_pct: float = 8.0
+    track_b_anchor_min_vol_ratio: float = 2.00
     track_b_lookback_min_days: int = 4
     track_b_lookback_max_days: int = 20
-    track_b_adj_max_vol_vs_anchor: float = 0.55
-    track_b_reignite_min_vol_vs_prev: float = 1.15
-    track_b_max_risk_pct: float = 6.5
+    track_b_adj_max_vol_vs_anchor: float = 0.50
+    track_b_reignite_min_vol_vs_prev: float = 1.20
+    track_b_max_risk_pct: float = 6.0
 
-    # Track C (바닥권 수급 매집 전환)
-    track_c_max_ratio_to_120h: float = 0.90
-    track_c_box_20d_range_max: float = 0.30
+    # Track C (바닥권 수급 매집 전환 — 공개 중립 기본값)
+    track_c_max_ratio_to_120h: float = 0.85
+    track_c_box_20d_range_max: float = 0.25
     track_c_supply_pos_days_min: int = 2
-    track_c_breakout_vol_ratio_min: float = 1.30
-    track_c_max_risk_pct: float = 7.5
+    track_c_breakout_vol_ratio_min: float = 1.50
+    track_c_max_risk_pct: float = 7.0
 
-    # 손익비(R:R) 기하학 기준
-    min_clear_upside_pct: float = 8.0
-    min_projected_rr: float = 2.3
-    weak_regime_min_rr: float = 2.6
+    # 손익비(R:R) 기하학 기준 (공개 중립 기본값)
+    min_clear_upside_pct: float = 10.0
+    min_projected_rr: float = 2.5
+    weak_regime_min_rr: float = 3.0
     blue_sky_upside_pct: float = 30.0
-    heavy_vol_resistance_mult: float = 2.3
+    heavy_vol_resistance_mult: float = 2.0
     resistance_lookback_days: int = 120
 
     # 쿨다운 · 오답노트 · 분석 · 연속 스캔 스케줄 (08:00~21:00)
@@ -165,7 +165,7 @@ class Settings:
     top20_lookback_trading_days: int = 7
     scan_schedule_kst: tuple[str, ...] = ("07:38-11:15", "11:10-14:45", "14:40-18:10", "18:05-21:05")
     loop_interval_sec: int = 120
-    premarket_max_gap_over_ceiling_pct: float = 1.5
+    premarket_max_gap_over_ceiling_pct: float = 2.0
     analyze_time_kst: str = "15:53"
     weekly_report_time_kst: str = "금 16:30"
 
