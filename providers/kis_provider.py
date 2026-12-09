@@ -164,9 +164,10 @@ class KISProvider(MarketDataProvider):
         sess = getattr(self._local, "session", None)
         if sess is None:
             sess = requests.Session()
-            adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
-            sess.mount("https://", adapter)
-            sess.mount("http://", adapter)
+            if hasattr(sess, "mount"):
+                adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+                sess.mount("https://", adapter)
+                sess.mount("http://", adapter)
             self._local.session = sess
         return sess
 

@@ -460,9 +460,10 @@ class TelegramNotifier:
         self.chat_id = (settings.telegram_chat_id if chat_id is None else chat_id).strip()
         self.dry_run = settings.dry_run if dry_run is None else bool(dry_run)
         self._session = requests.Session()
-        adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
-        self._session.mount("https://", adapter)
-        self._session.mount("http://", adapter)
+        if hasattr(self._session, "mount"):
+            adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
+            self._session.mount("https://", adapter)
+            self._session.mount("http://", adapter)
 
     @staticmethod
     def _split_chunks(text: str, limit: int = 3900) -> list[str]:
