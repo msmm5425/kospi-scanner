@@ -5,16 +5,19 @@ on:
     inputs:
       days:
         description: "Walk-forward trading days to replay (e.g. 25)"
+        type: string
         required: false
         default: "25"
       max_stocks:
         description: "Top liquid stocks to prefetch (e.g. 60)"
+        type: string
         required: false
         default: "60"
       dry_run:
         description: "Run without committing updated JSON"
+        type: boolean
         required: false
-        default: "false"
+        default: false
 
 permissions:
   contents: write
@@ -66,22 +69,38 @@ jobs:
           KIS_API_BASE_URL: ${{ vars.KIS_API_BASE_URL || 'https://openapi.koreainvestment.com:9443' }}
           KIS_TOKEN_CACHE_PATH: ${{ runner.temp }}/kospi_token_cache/kis_token.json
           KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
+          INPUT_DAYS: ${{ github.event.inputs.days }}
+          INPUT_MAX_STOCKS: ${{ github.event.inputs.max_stocks }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            python main_bootstrap.py --days "${{ github.event.inputs.days }}" --max-stocks "${{ github.event.inputs.max_stocks }}" --dry-run
+          if ! [[ "$INPUT_DAYS" =~ ^[0-9]+$ ]] || ! [[ "$INPUT_MAX_STOCKS" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid numeric input for days or max_stocks"
+            exit 1
+          fi
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
+            python main_bootstrap.py --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS" --dry-run
           else
-            python main_bootstrap.py --days "${{ github.event.inputs.days }}" --max-stocks "${{ github.event.inputs.max_stocks }}"
+            python main_bootstrap.py --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS"
           fi
       - name: Commit bootstrap learning data
-        if: github.event.inputs.dry_run != 'true'
+        if: github.event.inputs.dry_run != 'true' && github.event.inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(learn): bootstrap walk-forward learning state [skip ci]"
+            PUSHED=0
             for i in 1 2 3; do
-              git pull --rebase origin main && git push origin HEAD:main && break
+              if git pull --rebase origin main && git push origin HEAD:main; then
+                PUSHED=1
+                break
+              fi
+              git rebase --abort || true
               sleep 3
             done
+            if [ "$PUSHED" != "1" ]; then
+              echo "::error::Bootstrap learning git push failed after 3 retries"
+              exit 1
+            fi
           fi

@@ -123,22 +123,48 @@ def format_signal_message(signal: dict[str, Any]) -> str:
     tp_guide_line = ""
     if entry_p > 0 and inval_p > 0 and entry_p > inval_p:
         risk_krw = entry_p - inval_p
-        tp1_p = round_to_tick(entry_p * 1.10, mode="nearest")
+        tp1_10_p = round_to_tick(entry_p * 1.10, mode="nearest")
         tp_3r_p = round_to_tick(entry_p + (risk_krw * 3.0), mode="nearest")
         tp2_20_p = round_to_tick(entry_p * 1.20, mode="nearest")
         tp_3r_pct = round(((tp_3r_p - entry_p) / entry_p) * 100.0, 1)
         if not is_blue_sky and nearest_res is not None and int(round(float(nearest_res))) > entry_p:
             res_p = int(round(float(nearest_res)))
-            tp_guide_line = (
-                f"• 참고 분할TP: TP1 {tp1_p:,}원(+10%, 본절보호) / "
-                f"TP2 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
-            )
+            if tp_3r_p < tp1_10_p and tp1_10_p < res_p:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, 본절보호) / "
+                    f"TP2 {tp1_10_p:,}원(+10%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
+                )
+            elif tp1_10_p < tp_3r_p < res_p:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"TP2 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
+                )
+            elif tp1_10_p < res_p:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"저항·목표 {res_p:,}원(+{clear_up:.1f}%)\n"
+                )
+            else:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {min(tp_3r_p, res_p):,}원(저항·목표, +{min(tp_3r_pct, clear_up):.1f}%)\n"
+                )
         else:
             tp3_p = round_to_tick(entry_p * 1.30, mode="nearest")
-            tp_guide_line = (
-                f"• 참고 분할TP: TP1 {tp1_p:,}원(+10%, 본절보호) / "
-                f"TP2 {tp_3r_p:,}원(3R) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
-            )
+            if tp_3r_p < tp1_10_p:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, 본절보호) / "
+                    f"TP2 {tp1_10_p:,}원(+10%) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
+                )
+            elif tp_3r_p <= tp2_20_p:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"TP2 {tp_3r_p:,}원(3R) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
+                )
+            else:
+                tp_guide_line = (
+                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"TP2 {tp2_20_p:,}원(+20%) ~ {tp_3r_p:,}원(3R) / 상단 {tp3_p:,}원(+30%)\n"
+                )
 
     if p4 and p4.get("sl_price"):
         tp_parts = " / ".join(
@@ -516,7 +542,7 @@ class TelegramNotifier:
                         wait_s = int((resp.json().get("parameters") or {}).get("retry_after") or 3)
                         time.sleep(wait_s + 0.5)
                         continue
-                    logger.warning("Telegram HTTP %s: %s", resp.status_code, sanitize_public_log(resp.text[:200]))
+                    logger.warning("Telegram HTTP %s: %s", resp.status_code, sanitize_public_log(resp.text)[:200])
                 except Exception as e:
                     logger.warning("Telegram exception (%s/3): %s", attempt + 1, sanitize_public_log(e))
                 time.sleep(1.0)

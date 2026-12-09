@@ -72,7 +72,7 @@ def _closing_audit_single(
         max_disparity_override=adaptive.get("max_disparity_20_pct"),
         market=mkt,
     )
-    if not gate_res["passed"]:
+    if not gate_res["passed"] and not (track == "TRACK_E_SFP" and gate_res.get("rs_only_failed")):
         reasons.extend(gate_res["failed_reasons"])
 
     if gate_res["market_regime"] == "WEAK":
@@ -225,11 +225,12 @@ def build_and_send_closing_briefing(
         "invalidated": invalidated,
     }
 
-    if not dry_run:
+    sent_ok = True
+    if send_notifications:
+        sent_ok = bool(bot.send_closing_briefing(briefing))
+
+    if not dry_run and sent_ok:
         lp["last_closing_briefing_date"] = today_kst
         store.save_learning_profile(lp)
-
-    if send_notifications:
-        bot.send_closing_briefing(briefing)
 
     return briefing

@@ -9,11 +9,16 @@ on:
     inputs:
       dry_run:
         description: "Print report without sending Telegram"
+        type: boolean
         required: false
-        default: "false"
+        default: false
 
 permissions:
   contents: write
+
+concurrency:
+  group: kospi-scanner-weekly
+  cancel-in-progress: false
 
 jobs:
   weekly:
@@ -33,25 +38,35 @@ jobs:
           KOSPI_TELEGRAM_TOKEN: ${{ secrets.KOSPI_TELEGRAM_TOKEN }}
           KOSPI_TELEGRAM_CHAT_ID: ${{ secrets.KOSPI_TELEGRAM_CHAT_ID }}
           KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
             python main_weekly.py --dry-run
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
+          elif [ "$EVENT_NAME" = "schedule" ]; then
             python main_weekly.py --skip-if-sent-today
           else
             python main_weekly.py
           fi
       - name: Commit weekly report state
-        if: github.event.inputs.dry_run != 'true'
+        if: github.event.inputs.dry_run != 'true' && github.event.inputs.dry_run != true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add storage/data/learning_profile.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): mark weekly report sent [skip ci]"
+            PUSHED=0
             for i in 1 2 3; do
-              git pull --rebase --autostash origin main && git push origin HEAD:main && break
+              if git pull --rebase --autostash origin main && git push origin HEAD:main; then
+                PUSHED=1
+                break
+              fi
               git rebase --abort || true
               sleep 3
             done
+            if [ "$PUSHED" != "1" ]; then
+              echo "::error::Weekly report state git push failed after 3 retries"
+              exit 1
+            fi
           fi

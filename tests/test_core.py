@@ -2592,7 +2592,65 @@ def test_security_override_log_masking_storage_compact_and_loop_cache(tmp_path, 
     assert len(cached_prov.get_universe()) == 1
     assert len(cached_prov.get_universe()) == 1
     assert uni_calls["n"] == 1
-    # 세션 전환(REGULAR -> AFTERMARKET) 시 유니버스 캐시 자동 초기화
+    # 세션 전환(REGULAR -> AFTERMARKET) 시 유니버스 캐시 + 내부 provider 캐시 자동 초기화
+    cleared = {"n": 0}
+    inner_prov.clear_runtime_caches = lambda: cleared.__setitem__("n", cleared["n"] + 1)  # type: ignore[attr-defined]
     cached_prov._maybe_reset_on_transition(datetime(2026, 12, 9, 16, 0, tzinfo=KST))
+    assert cleared["n"] == 1
     assert len(cached_prov.get_universe()) == 1
     assert uni_calls["n"] == 2
+
+    # 5. KIS HTTP 500 EGW00123 토큰 만료 갱신 + HTTP 500 EGW00201 백오프 + TP 역전 방지 검증
+    from types import SimpleNamespace
+    import providers.kis_provider as kis_mod
+    from providers.kis_provider import KISProvider
+
+    kis500 = KISProvider()
+    kis500.app_key = "k"
+    kis500.app_secret = "s"
+    kis500._token = "OLD_TOK"
+    kis500._token_expire_ts = 9_999_999_999.0
+    tok_refreshes = {"n": 0}
+    req_seq = {"n": 0}
+
+    def _fake_tok(force_refresh: bool = False) -> str:
+        if force_refresh:
+            tok_refreshes["n"] += 1
+            kis500._token = f"NEW_TOK_{tok_refreshes['n']}"
+        return kis500._token
+
+    class _Http500Sess:
+        def get(self, url, headers=None, params=None, timeout=12.0):
+            req_seq["n"] += 1
+            if req_seq["n"] == 1:
+                return SimpleNamespace(status_code=500, json=lambda: {"rt_cd": "1", "msg_cd": "EGW00201", "msg1": "rate"})
+            if req_seq["n"] == 2:
+                return SimpleNamespace(status_code=500, json=lambda: {"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "expired"})
+            assert headers and headers.get("authorization") == "Bearer NEW_TOK_1"
+            return SimpleNamespace(status_code=200, json=lambda: {"rt_cd": "0", "output": {"ok": True}})
+
+    monkeypatch.setattr(kis_mod.time, "sleep", lambda _s: None)
+    kis500._ensure_token = _fake_tok  # type: ignore[method-assign]
+    kis500._session = _Http500Sess()
+    out500 = kis500._request_get("/uapi/test", "TR500", {})
+    assert out500["output"]["ok"] is True
+    assert tok_refreshes["n"] == 1
+
+    # TP1 < TP2 <= 저항 단조 정렬 확인 (저리스크 블루스카이 & <3R 저항주)
+    sig_low_risk = {
+        "name": "저리스크주", "code": "000080", "market": "KOSPI", "session": "REGULAR",
+        "track": "TRACK_D_DYNAMIC_DNA", "track_label": "Track D", "entry_price": 16920, "max_entry_price": 17420,
+        "rr_geometry": {"invalidation_ref_price": 16520, "risk_pct": 2.36, "nearest_resistance_price": None, "clear_upside_pct": 30.0, "projected_rr": 12.71, "is_blue_sky": True},
+        "snapshot": {"market": "KOSPI", "chg_pct": 2.1, "marcap_uk": 11000.0, "atr14_pct": 2.3, "rs_20d_diff": 2.0, "vol_ratio_20d": 200.0, "frgn_3d": 10, "orgn_3d": 20, "obv_trend": "우상향", "market_regime": "NORMAL"},
+    }
+    msg_lr = format_signal_message(sig_low_risk)
+    assert "TP1 18,120원(3R" in msg_lr and "TP2 18,610원(+10%)" in msg_lr
+
+    sig_tight_res = {
+        "name": "근접저항주", "code": "005810", "market": "KOSPI", "session": "AFTERMARKET",
+        "track": "TRACK_D_DYNAMIC_DNA", "track_label": "Track D", "entry_price": 36200, "max_entry_price": 36400,
+        "rr_geometry": {"invalidation_ref_price": 34600, "risk_pct": 4.42, "nearest_resistance_price": 40600, "clear_upside_pct": 12.15, "projected_rr": 2.75, "is_blue_sky": False},
+        "snapshot": {"market": "KOSPI", "chg_pct": 4.5, "marcap_uk": 5000.0, "atr14_pct": 2.8, "rs_20d_diff": 6.0, "vol_ratio_20d": 500.0, "frgn_3d": 10, "orgn_3d": 20, "obv_trend": "우상향", "market_regime": "NORMAL"},
+    }
+    msg_tr = format_signal_message(sig_tight_res)
+    assert "저항·목표 40,600원" in msg_tr and "41,000원" not in msg_tr

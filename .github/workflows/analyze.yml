@@ -2,16 +2,18 @@ name: KOSPI 15:50 Error Log & TOP20 Analyze
 
 on:
   schedule:
-    # 평일 15:53 KST (주력) + 16:23 / 17:07 KST 백업 크론 (GitHub 크론 누락 자동 복구)
+    # 평일 15:53 KST (주력) + 16:23 / 17:07 KST 백업 + 익일 07:15 KST 소급 복구 크론
     - cron: "53 6 * * 1-5"
     - cron: "23 7 * * 1-5"
     - cron: "07 8 * * 1-5"
+    - cron: "15 22 * * 0-5"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Dry run without committing JSON or sending Telegram"
+        type: boolean
         required: false
-        default: "false"
+        default: false
 
 permissions:
   contents: write
@@ -65,16 +67,18 @@ jobs:
           KOSPI_TELEGRAM_TOKEN: ${{ secrets.KOSPI_TELEGRAM_TOKEN }}
           KOSPI_TELEGRAM_CHAT_ID: ${{ secrets.KOSPI_TELEGRAM_CHAT_ID }}
           KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+          if [ "$INPUT_DRY_RUN" = "true" ]; then
             python main_analyze.py --dry-run --bootstrap-if-empty
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
+          elif [ "$EVENT_NAME" = "schedule" ]; then
             python main_analyze.py --bootstrap-if-empty --skip-if-done-today
           else
             python main_analyze.py --bootstrap-if-empty
           fi
       - name: Commit daily analysis logs
-        if: github.event.inputs.dry_run != 'true'
+        if: github.event.inputs.dry_run != 'true' && github.event.inputs.dry_run != true
         env:
           DATA_PROVIDER: ${{ vars.DATA_PROVIDER }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
@@ -88,8 +92,10 @@ jobs:
           git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): daily error log, top20, and auto-learning [skip ci]"
+            PUSHED=0
             for i in 1 2 3; do
               if git pull --rebase origin main && git push origin HEAD:main; then
+                PUSHED=1
                 break
               fi
               git rebase --abort || true
@@ -98,9 +104,18 @@ jobs:
               python main_analyze.py --bootstrap-if-empty --no-notify
               git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
               if git diff --cached --quiet; then
+                PUSHED=1
                 break
               fi
               git commit -m "chore(data): daily error log, top20, and auto-learning [skip ci]"
+              if git push origin HEAD:main; then
+                PUSHED=1
+                break
+              fi
               sleep 3
             done
+            if [ "$PUSHED" != "1" ]; then
+              echo "::error::Daily analysis git push failed after 3 retries"
+              exit 1
+            fi
           fi

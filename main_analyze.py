@@ -5,6 +5,7 @@ import logging
 import sys
 
 from datetime import datetime
+from typing import Any
 
 from config.settings import KST, settings
 from engines.auto_learner import run_auto_learning

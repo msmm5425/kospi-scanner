@@ -151,11 +151,16 @@ class KISProvider(MarketDataProvider):
         self._token_issued_date_kst: str = ""
         self._token_cache_file = _default_token_cache_file()
         self._legacy_token_cache_file = Path(tempfile.gettempdir()) / "kospi_scanner_kis_token.json"
-        self._universe_cache: dict[str, list[dict[str, Any]]] = {}
+        self._universe_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
         self._marcap_map_cache: dict[str, int] = {}
         self._market_map_cache: dict[str, str] = {}
         self._holiday_cache: dict[str, bool] = {}
         self._sector_map_cache: dict[str, str] | None = None
+
+    def clear_runtime_caches(self) -> None:
+        """세션 전환 또는 장기 루프 갱신 시 시세 스냅샷 캐시를 초기화한다."""
+        with self._lock:
+            self._universe_cache.clear()
 
     @property
     def _session(self) -> requests.Session:
@@ -386,34 +391,47 @@ class KISProvider(MarketDataProvider):
                     continue
                 raise RuntimeError(f"KIS API 네트워크 오류 ({path}, {tr_id}): {sanitize_public_log(exc)}") from exc
 
-            if resp.status_code == 200:
+            payload: dict[str, Any] | None = None
+            if resp.status_code in {200, 401, 403, 429, 500}:
                 try:
-                    payload = resp.json()
+                    parsed = resp.json()
+                    if isinstance(parsed, dict):
+                        payload = parsed
                 except ValueError as exc:
-                    last_exc = exc
-                    if attempt < max_attempts - 1:
-                        time.sleep(0.45 * (attempt + 1))
-                        continue
-                    raise RuntimeError(f"KIS API JSON 파싱 실패 ({path}, {tr_id})") from exc
-                if str(payload.get("rt_cd")) == "0":
-                    return payload
-                msg_cd = str(payload.get("msg_cd") or "")
-                # 초당 거래건수 초과 재시도 + 전체 워커 동조 백오프
-                if msg_cd == "EGW00201" and attempt < max_attempts - 1:
-                    backoff = 0.55 * (attempt + 1)
-                    with self._lock:
-                        self._min_interval_sec = min(0.28, self._min_interval_sec + 0.03)
-                        self._last_req_ts = max(self._last_req_ts, time.time() + min(0.6, backoff * 0.4))
-                    time.sleep(backoff)
-                    continue
-                # 토큰 만료 코드 재시도 (요청당 최대 1회만 갱신)
-                if msg_cd in {"EGW00123", "EGW00121"} and not refreshed_once and attempt < max_attempts - 1:
-                    refreshed_once = True
-                    with self._lock:
+                    if resp.status_code == 200:
+                        last_exc = exc
+                        if attempt < max_attempts - 1:
+                            time.sleep(0.45 * (attempt + 1))
+                            continue
+                        raise RuntimeError(f"KIS API JSON 파싱 실패 ({path}, {tr_id})") from exc
+
+            if resp.status_code == 200 and payload is not None and str(payload.get("rt_cd")) == "0":
+                return payload
+
+            msg_cd = str((payload or {}).get("msg_cd") or (payload or {}).get("error_code") or "")
+            # 초당 거래건수 초과 재시도 + 전체 워커 동조 백오프 (HTTP 200/429/500 모두 대응)
+            if msg_cd == "EGW00201" and attempt < max_attempts - 1:
+                backoff = 0.55 * (attempt + 1)
+                with self._lock:
+                    self._min_interval_sec = min(0.28, self._min_interval_sec + 0.03)
+                    self._last_req_ts = max(self._last_req_ts, time.time() + min(0.6, backoff * 0.4))
+                time.sleep(backoff)
+                continue
+            # 토큰 만료 코드 재시도 (HTTP 200/401/500 모두 대응, 이중 잠금 검사로 스탬피드 방지)
+            if msg_cd in {"EGW00123", "EGW00121"} and not refreshed_once and attempt < max_attempts - 1:
+                refreshed_once = True
+                failed_tok = str(headers.get("authorization") or "").replace("Bearer ", "").strip()
+                with self._lock:
+                    if not self._token or self._token == failed_tok:
                         self._token = ""
                         self._token_expire_ts = 0.0
-                    headers["authorization"] = f"Bearer {self._ensure_token(force_refresh=True)}"
-                    continue
+                        new_tok = self._ensure_token(force_refresh=True)
+                    else:
+                        new_tok = self._token
+                headers["authorization"] = f"Bearer {new_tok}"
+                continue
+
+            if resp.status_code == 200 and payload is not None:
                 raise RuntimeError(
                     f"KIS API 오류 ({tr_id}): {payload.get('msg_cd')} {payload.get('msg1')}"
                 )
@@ -437,9 +455,11 @@ class KISProvider(MarketDataProvider):
         self._require_credentials()
         include_kq = settings.include_kosdaq
         cache_key = f"{min_cap}_{max_cap}_{int(include_kq)}"
+        now_mono = time.monotonic()
         with self._lock:
-            if cache_key in self._universe_cache:
-                return list(self._universe_cache[cache_key])
+            cached = self._universe_cache.get(cache_key)
+            if cached and (now_mono - cached[0]) < 90.0:
+                return list(cached[1])
 
         markets = ("KOSPI", "KOSDAQ") if include_kq else ("KOSPI",)
         merged: list[dict[str, Any]] = []
@@ -505,7 +525,8 @@ class KISProvider(MarketDataProvider):
 
         merged.sort(key=lambda x: x["trading_val"], reverse=True)
         with self._lock:
-            self._universe_cache[cache_key] = merged
+            if merged:
+                self._universe_cache[cache_key] = (time.monotonic(), merged)
             for item in merged:
                 self._marcap_map_cache[item["code"]] = item["marcap"]
                 self._market_map_cache[item["code"]] = str(item.get("market") or "KOSPI")

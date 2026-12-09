@@ -705,10 +705,10 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         self._last_session = ""
         self._last_date = ""
         self._universe_cache: dict[tuple[Any, Any], tuple[float, list[dict[str, Any]]]] = {}
-        self._index_cache: dict[str, tuple[float, Any]] = {}
-        self._ohlcv_cache: dict[str, tuple[float, Any]] = {}
-        self._supply_cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        self._intraday_cache: dict[str, tuple[float, Any]] = {}
+        self._index_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+        self._ohlcv_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+        self._supply_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+        self._intraday_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
 
     def _maybe_reset_on_transition(self, eff_now: datetime) -> None:
         curr_date = eff_now.strftime("%Y-%m-%d")
@@ -720,6 +720,8 @@ class _LoopSessionCacheProvider(MarketDataProvider):
                 self._ohlcv_cache.clear()
                 self._supply_cache.clear()
                 self._intraday_cache.clear()
+                if hasattr(self._inner, "clear_runtime_caches"):
+                    self._inner.clear_runtime_caches()
                 self._last_date = curr_date
                 self._last_session = curr_sess
 
@@ -735,45 +737,53 @@ class _LoopSessionCacheProvider(MarketDataProvider):
             if cached and (now_ts - cached[0]) < ttl:
                 return list(cached[1])
         items = self._inner.get_universe(min_cap=min_cap, max_cap=max_cap)
-        with self._lock:
-            self._universe_cache[key] = (now_ts, list(items))
+        if items:
+            with self._lock:
+                self._universe_cache[key] = (now_ts, list(items))
         return list(items)
 
     def get_safety_status(self, code: str):
         return self._inner.get_safety_status(code)
 
     def get_daily_ohlcv(self, code: str, bars: int = 150, end_date: str | None = None):
+        key = (str(code).zfill(6), int(bars), end_date)
         now_ts = time.time()
         with self._lock:
-            cached = self._ohlcv_cache.get(code)
+            cached = self._ohlcv_cache.get(key)
             if cached and (now_ts - cached[0]) < self._ttl():
                 return cached[1].copy()
         df = self._inner.get_daily_ohlcv(code, bars=bars, end_date=end_date)
-        with self._lock:
-            self._ohlcv_cache[code] = (now_ts, df)
+        if df is not None and not df.empty:
+            with self._lock:
+                self._ohlcv_cache[key] = (now_ts, df)
         return df.copy()
 
     def get_investor_supply(self, code: str, days: int = 5, end_date: str | None = None):
+        key = (str(code).zfill(6), int(days), end_date)
         now_ts = time.time()
         with self._lock:
-            cached = self._supply_cache.get(code)
-            if cached and (now_ts - cached[0]) < max(self._ttl(), 1800.0):
-                return dict(cached[1])
+            cached = self._supply_cache.get(key)
+            if cached:
+                sup_ttl = 180.0 if cached[1].get("intraday_pending") else max(self._ttl(), 1800.0)
+                if (now_ts - cached[0]) < sup_ttl:
+                    return dict(cached[1])
         sup = self._inner.get_investor_supply(code, days=days, end_date=end_date)
         with self._lock:
-            self._supply_cache[code] = (now_ts, sup)
+            self._supply_cache[key] = (now_ts, sup)
         return dict(sup)
 
     def get_index_ohlcv(self, bars: int = 100, end_date: str | None = None, market: str = "KOSPI"):
         mkt = str(market or "KOSPI").upper()
+        key = (mkt, int(bars), end_date)
         now_ts = time.time()
         with self._lock:
-            cached = self._index_cache.get(mkt)
+            cached = self._index_cache.get(key)
             if cached and (now_ts - cached[0]) < 300.0:
                 return cached[1].copy()
         df = get_market_index_ohlcv(self._inner, bars=bars, end_date=end_date, market=mkt)
-        with self._lock:
-            self._index_cache[mkt] = (now_ts, df)
+        if df is not None and not df.empty:
+            with self._lock:
+                self._index_cache[key] = (now_ts, df)
         return df.copy()
 
     def get_top_gainers(self, top_n: int = 20, end_date: str | None = None):
@@ -789,48 +799,71 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         return self._inner.get_session_quote(code, session=session)
 
     def get_intraday_ohlcv(self, code: str, target_hhmmss: str | None = None, max_pages: int = 3):
+        key = (str(code).zfill(6), target_hhmmss, int(max_pages))
         now_ts = time.time()
         ttl = 120.0 if self._last_session == "REGULAR" else 1800.0
         with self._lock:
-            cached = self._intraday_cache.get(code)
+            cached = self._intraday_cache.get(key)
             if cached and (now_ts - cached[0]) < ttl:
                 return cached[1].copy()
         df = self._inner.get_intraday_ohlcv(code, target_hhmmss=target_hhmmss, max_pages=max_pages)
-        with self._lock:
-            self._intraday_cache[code] = (now_ts, df)
+        if df is not None and not df.empty:
+            with self._lock:
+                self._intraday_cache[key] = (now_ts, df)
         return df.copy()
 
 
-def _git_sync_pull() -> None:
+def _git_sync_pull(store: StorageRepo | None = None) -> bool:
     try:
-        subprocess.run(
+        res = subprocess.run(
             ["git", "pull", "--rebase", "--autostash", "origin", "main"],
             check=False,
             capture_output=True,
             text=True,
             timeout=30,
         )
+        if res.returncode != 0:
+            subprocess.run(["git", "rebase", "--abort"], check=False, capture_output=True, timeout=15)
+            logger.warning("git pull rebase conflict -> aborted safely: %s", sanitize_public_log(res.stderr[:200]))
+            return False
+        if store is not None and hasattr(store, "_read_cache"):
+            store._read_cache.clear()
+        return True
     except Exception as e:
-        logger.debug("git pull rebase skipped: %s", e)
+        logger.debug("git pull rebase skipped: %s", sanitize_public_log(e))
+        return False
 
 
-def _git_sync_commit_signals(store: StorageRepo, new_signals: list[dict[str, Any]]) -> None:
-    """신규 포착 시그널 및 브리핑 상태를 Git에 커밋·푸시하고, 15:50 분석과 경합 시 안전 병합한다."""
+def _git_sync_commit_signals(
+    store: StorageRepo,
+    new_signals: list[dict[str, Any]],
+    include_analysis_files: bool = False,
+) -> bool:
+    """신규 포착 시그널 및 브리핑·분석 상태를 Git에 안전 커밋·푸시하고, 경합 시 상태 유실 없이 병합한다."""
+    paths = [str(store.signals_path), str(store.learning_path)]
+    if include_analysis_files:
+        paths.extend([str(store.top20_path), str(store.pattern_path)])
+
+    # 충돌 시 reset --hard 후 유실 방지를 위해 로컬 변경 상태(브리핑 완료일·종가감사·신규시그널) 스냅샷
+    local_lp = store.load_learning_profile()
+    local_brief_dt = str(local_lp.get("last_closing_briefing_date") or "")
+    local_today_audits: dict[str, dict[str, Any]] = {}
+    for s in store.get_signals():
+        sid = str(s.get("signal_id") or "")
+        if sid and s.get("closing_audit"):
+            local_today_audits[sid] = dict(s["closing_audit"])
+
     try:
-        subprocess.run(
-            ["git", "add", str(store.signals_path), str(store.learning_path)],
-            check=False,
-            timeout=15,
-        )
+        subprocess.run(["git", "add", *paths], check=False, timeout=15)
         diff = subprocess.run(["git", "diff", "--cached", "--quiet"], check=False, timeout=15)
         if diff.returncode == 0:
-            return
-        subprocess.run(
-            ["git", "commit", "-m", "chore(data): update signals_log [skip ci]"],
-            check=False,
-            capture_output=True,
-            timeout=15,
+            return True
+        msg = (
+            "chore(data): loop sync signals & daily analysis [skip ci]"
+            if include_analysis_files
+            else "chore(data): update signals_log [skip ci]"
         )
+        subprocess.run(["git", "commit", "-m", msg], check=False, capture_output=True, timeout=15)
         for _ in range(3):
             pull = subprocess.run(
                 ["git", "pull", "--rebase", "origin", "main"],
@@ -840,22 +873,36 @@ def _git_sync_commit_signals(store: StorageRepo, new_signals: list[dict[str, Any
                 timeout=30,
             )
             if pull.returncode != 0:
-                subprocess.run(["git", "rebase", "--abort"], check=False, timeout=15)
-                subprocess.run(["git", "fetch", "origin", "main"], check=False, timeout=20)
-                subprocess.run(["git", "reset", "--hard", "origin/main"], check=False, timeout=20)
+                subprocess.run(["git", "rebase", "--abort"], check=False, capture_output=True, timeout=15)
+                subprocess.run(["git", "fetch", "origin", "main"], check=False, capture_output=True, timeout=20)
+                subprocess.run(["git", "reset", "--hard", "origin/main"], check=False, capture_output=True, timeout=20)
+                if hasattr(store, "_read_cache"):
+                    store._read_cache.clear()
                 for sig in new_signals:
                     store.upsert_signal(sig)
-                subprocess.run(
-                    ["git", "add", str(store.signals_path), str(store.learning_path)],
-                    check=False,
-                    timeout=15,
-                )
-                subprocess.run(
-                    ["git", "commit", "-m", "chore(data): merge signals_log [skip ci]"],
-                    check=False,
-                    capture_output=True,
-                    timeout=15,
-                )
+                if local_today_audits:
+                    doc = store.load_signals_doc()
+                    changed_sig = False
+                    for item in doc.get("signals", []):
+                        sid = str(item.get("signal_id") or "")
+                        if sid in local_today_audits and not item.get("closing_audit"):
+                            item["closing_audit"] = local_today_audits[sid]
+                            changed_sig = True
+                    if changed_sig:
+                        store.save_signals_doc(doc)
+                if local_brief_dt:
+                    rem_lp = store.load_learning_profile()
+                    if str(rem_lp.get("last_closing_briefing_date") or "") < local_brief_dt:
+                        rem_lp["last_closing_briefing_date"] = local_brief_dt
+                        store.save_learning_profile(rem_lp)
+                subprocess.run(["git", "add", *paths], check=False, timeout=15)
+                if subprocess.run(["git", "diff", "--cached", "--quiet"], check=False, timeout=15).returncode != 0:
+                    subprocess.run(
+                        ["git", "commit", "-m", "chore(data): merge signals_log [skip ci]"],
+                        check=False,
+                        capture_output=True,
+                        timeout=15,
+                    )
             push = subprocess.run(
                 ["git", "push", "origin", "HEAD:main"],
                 check=False,
@@ -864,10 +911,12 @@ def _git_sync_commit_signals(store: StorageRepo, new_signals: list[dict[str, Any
                 timeout=30,
             )
             if push.returncode == 0:
-                return
+                return True
             time.sleep(2.0)
+        return False
     except Exception as e:
-        logger.warning("git sync signals failed cleanly: %s", e)
+        logger.warning("git sync signals failed cleanly: %s", sanitize_public_log(e))
+        return False
 
 
 def run_loop_mode(
@@ -901,6 +950,7 @@ def run_loop_mode(
     total_new = 0
     last_git_pull_ts = 0.0
     last_pull_session = ""
+    daily_analyze_attempted_date = ""
     while True:
         now_kst = datetime.now(tz=KST)
         if not force and (now_kst.hour > end_h or (now_kst.hour == end_h and now_kst.minute >= end_m)):
@@ -915,7 +965,7 @@ def run_loop_mode(
         curr_sess = classify_market_session(now_kst)
         now_mono = time.time()
         if git_sync and (cycles == 0 or curr_sess != last_pull_session or (now_mono - last_git_pull_ts) >= 900.0):
-            _git_sync_pull()
+            _git_sync_pull(store)
             last_git_pull_ts = now_mono
             last_pull_session = curr_sess
 
@@ -937,16 +987,17 @@ def run_loop_mode(
             f"matched={res['stats']['matched_count']} new={new_cnt} ({res['elapsed_sec']}s)"
         )
 
-        # 매일 15:00~15:24 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행
+        # 매일 15:00~15:28 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행 (스캔 후 최신 시각 기준)
+        post_now = datetime.now(tz=KST)
         brief_sent_now = False
-        if now_kst.hour == 15 and 0 <= now_kst.minute < 25:
+        if post_now.hour == 15 and 0 <= post_now.minute <= 28:
             from engines.closing_picker import build_and_send_closing_briefing
 
             brief = build_and_send_closing_briefing(
                 provider=cached_provider,
                 storage=store,
                 notifier=bot,
-                now_kst=now_kst,
+                now_kst=post_now,
                 dry_run=dry_run,
                 send_notifications=send_notifications,
             )
@@ -957,8 +1008,49 @@ def run_loop_mode(
                     f"invalidated={len(brief.get('invalidated') or [])}"
                 )
 
-        if git_sync and (new_cnt > 0 or brief_sent_now) and not dry_run:
-            _git_sync_commit_signals(store, res["signals"])
+        # GitHub Actions analyze.yml 크론 지연 대비: 16:15 KST 이후 금일 장마감 분석 미완료 시 루프에서 자동 보완 실행
+        analysis_ran_now = False
+        today_str = post_now.strftime("%Y-%m-%d")
+        if (
+            max_iterations is None
+            and not dry_run
+            and not force
+            and daily_analyze_attempted_date != today_str
+            and (post_now.hour > 16 or (post_now.hour == 16 and post_now.minute >= 15))
+        ):
+            if git_sync:
+                _git_sync_pull(store)
+            lp_chk = store.load_learning_profile()
+            t20_chk = store.load_top20_doc().get("history") or []
+            already_analyzed = any(h.get("date") == today_str for h in t20_chk) and any(
+                d.get("date") == today_str for d in (lp_chk.get("daily_history") or [])
+            )
+            daily_analyze_attempted_date = today_str
+            if not already_analyzed:
+                try:
+                    from engines.auto_learner import run_auto_learning
+                    from engines.error_log import update_error_logs
+                    from engines.top20_analyzer import analyze_top20
+
+                    err_res = update_error_logs(provider=provider, storage=store, dry_run=False)
+                    top20_res = analyze_top20(provider=provider, storage=store, dry_run=False)
+                    learn_res = run_auto_learning(
+                        storage=store,
+                        as_of_date=top20_res["summary"]["date"],
+                        dry_run=False,
+                    )
+                    if send_notifications:
+                        bot.send_daily_analysis(err_res, top20_res, learning_result=learn_res)
+                    analysis_ran_now = True
+                    print(
+                        f"[LOOP 자동보완 장마감분석] date={top20_res['summary']['date']} | "
+                        f"updated={err_res['updated']} hit={top20_res['summary']['hit_count']}/{top20_res['summary']['top20_count']}"
+                    )
+                except Exception as exc:
+                    logger.warning("루프 내 장마감 분석 자동보완 실패: %s", sanitize_public_log(exc))
+
+        if git_sync and (new_cnt > 0 or brief_sent_now or analysis_ran_now) and not dry_run:
+            _git_sync_commit_signals(store, res["signals"], include_analysis_files=analysis_ran_now)
 
         if max_iterations is not None and cycles >= max_iterations:
             break

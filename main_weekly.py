@@ -43,8 +43,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.no_notify:
         notifier = TelegramNotifier(dry_run=args.dry_run or settings.dry_run)
-        notifier.send_text(msg)
-        if not args.dry_run and not settings.dry_run:
+        sent_ok = notifier.send_text(msg)
+        if sent_ok and not args.dry_run and not settings.dry_run:
             lp = default_repo.load_learning_profile()
             lp["last_weekly_report_date"] = today_kst
             default_repo.save_learning_profile(lp)
