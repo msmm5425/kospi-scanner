@@ -14,6 +14,14 @@ on:
         type: boolean
         required: false
         default: false
+      trigger_source:
+        description: "트리거 출처 (manual: 즉시 실행 / external_cron: 금일 중복 스킵)"
+        type: choice
+        required: false
+        default: "manual"
+        options:
+          - manual
+          - external_cron
 
 permissions:
   contents: write
@@ -68,11 +76,12 @@ jobs:
           KOSPI_TELEGRAM_CHAT_ID: ${{ secrets.KOSPI_TELEGRAM_CHAT_ID }}
           KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
           EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run }}
         run: |
           if [ "$INPUT_DRY_RUN" = "true" ]; then
             python main_analyze.py --dry-run --bootstrap-if-empty
-          elif [ "$EVENT_NAME" = "schedule" ]; then
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$TRIGGER_SOURCE" = "external_cron" ]; then
             python main_analyze.py --bootstrap-if-empty --skip-if-done-today
           else
             python main_analyze.py --bootstrap-if-empty

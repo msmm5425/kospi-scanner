@@ -26,6 +26,14 @@ on:
         type: string
         required: false
         default: ""
+      trigger_source:
+        description: "트리거 출처 (manual: 즉시 실행 / external_cron: 교대·중복 차단 게이트 적용)"
+        type: choice
+        required: false
+        default: "manual"
+        options:
+          - manual
+          - external_cron
 
 permissions: {}
 
@@ -46,6 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
+          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source }}
           RUN_ID: ${{ github.run_id }}
           REPO: ${{ github.repository }}
         run: |
@@ -58,6 +67,7 @@ jobs:
           KST = timezone(timedelta(hours=9))
           now_kst = datetime.now(timezone.utc).astimezone(KST)
           event_name = os.environ.get("EVENT_NAME", "")
+          trigger_source = (os.environ.get("TRIGGER_SOURCE", "") or "manual").strip().lower()
           run_id = str(os.environ.get("RUN_ID", ""))
           repo = os.environ.get("REPO", "")
           gh_token = os.environ.get("GH_TOKEN", "")
@@ -78,7 +88,7 @@ jobs:
                   return 3, "18:10", "230", "7.0"
               return 4, "21:05", "200", "3.5"
 
-          if event_name == "workflow_dispatch":
+          if event_name == "workflow_dispatch" and trigger_source != "external_cron":
               emit(should_run="true", shift_end="21:05", max_minutes="225", min_ttl_hours="0.5")
               raise SystemExit(0)
 
@@ -108,11 +118,12 @@ jobs:
                       continue
                   if r.get("status") not in {"in_progress", "queued"}:
                       continue
-                  if r.get("event") == "workflow_dispatch":
-                      continue
                   ts_str = r.get("run_started_at") or r.get("created_at") or ""
                   started_utc = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
                   started_kst = started_utc.astimezone(KST)
+                  # 짧은 수동 단발 점검(chart_check_summary)만 예외 처리, 장시간 루프(external_cron/loop_live)는 중복 차단
+                  if r.get("event") == "workflow_dispatch" and r.get("status") == "in_progress" and (now_utc - started_utc).total_seconds() < 120:
+                      continue
                   # 동시 지연 크론 폭주 시 상호 스킵 데드락 방지: 더 작은 run_id가 우선 통과
                   if (
                       run_id.isdigit()
@@ -171,14 +182,15 @@ jobs:
           KIS_TOKEN_CACHE_PATH: ${{ runner.temp }}/kospi_token_cache/kis_token.json
           EVENT_NAME: ${{ github.event_name }}
           INPUT_MODE: ${{ github.event.inputs.mode }}
+          TRIGGER_SOURCE: ${{ github.event.inputs.trigger_source }}
           GATE_MIN_TTL_HOURS: ${{ needs.gate.outputs.min_ttl_hours }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_MODE" != "loop_live" ]; then
-            python main_token.py --min-ttl-hours 0.5 --github-output
-          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            python main_token.py --min-ttl-hours 6.0 --github-output
-          else
+          if [ "$TRIGGER_SOURCE" = "external_cron" ] || [ "$EVENT_NAME" = "schedule" ]; then
             python main_token.py --min-ttl-hours "$GATE_MIN_TTL_HOURS" --skip-weekends --github-output
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$INPUT_MODE" != "loop_live" ]; then
+            python main_token.py --min-ttl-hours 0.5 --github-output
+          else
+            python main_token.py --min-ttl-hours 6.0 --github-output
           fi
       - name: Save KIS access token cache
         if: steps.kis_token.outputs.needs_save == 'true' && steps.kis_token.outputs.cache_key != ''
