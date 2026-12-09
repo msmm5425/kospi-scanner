@@ -15,8 +15,9 @@ from typing import Any
 
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 
-from config.settings import KST, settings
+from config.settings import KST, sanitize_public_log, settings
 from .base import MarketDataProvider, is_eligible_common_stock
 from .naver_fallback import (
     fetch_kind_sector_map,
@@ -163,6 +164,9 @@ class KISProvider(MarketDataProvider):
         sess = getattr(self._local, "session", None)
         if sess is None:
             sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
+            sess.mount("https://", adapter)
+            sess.mount("http://", adapter)
             self._local.session = sess
         return sess
 
@@ -233,6 +237,10 @@ class KISProvider(MarketDataProvider):
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(serialized, encoding="utf-8")
+                try:
+                    os.chmod(path, 0o600)
+                except OSError:
+                    pass
             except Exception:
                 pass
 
@@ -321,7 +329,7 @@ class KISProvider(MarketDataProvider):
             token = str(data.get("access_token") or "")
             expires_in = float(data.get("expires_in") or 86400)
             if not token:
-                raise RuntimeError(f"KIS 토큰 발급 실패: {data}")
+                raise RuntimeError(f"KIS 토큰 발급 실패: {sanitize_public_log(data)}")
 
             now_done = time.time()
             self._token = token
@@ -375,7 +383,7 @@ class KISProvider(MarketDataProvider):
                 if attempt < max_attempts - 1:
                     time.sleep(0.45 * (attempt + 1))
                     continue
-                raise RuntimeError(f"KIS API 네트워크 오류 ({path}, {tr_id}): {exc}") from exc
+                raise RuntimeError(f"KIS API 네트워크 오류 ({path}, {tr_id}): {sanitize_public_log(exc)}") from exc
 
             if resp.status_code == 200:
                 try:

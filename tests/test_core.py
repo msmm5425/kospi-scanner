@@ -2471,3 +2471,108 @@ def test_main_analyze_delayed_cron_catchup_and_holiday_skip(tmp_path) -> None:
         ma_mod.update_error_logs = orig_err
         ma_mod.analyze_top20 = orig_top
         ma_mod.run_auto_learning = orig_learn
+
+
+
+def test_security_override_log_masking_storage_compact_and_loop_cache(tmp_path, monkeypatch) -> None:
+    """보안(Secret 오버라이드·로그 마스킹), 저장소 경량화·캐싱, 루프 유니버스 캐시 회귀 검증."""
+    from config.settings import (
+        STRATEGY_EXTRA_PARAMS,
+        Settings,
+        apply_strategy_params_override,
+        export_current_strategy_params_dict,
+        get_strategy_param,
+        sanitize_public_log,
+    )
+    from engines.scanner import _LoopSessionCacheProvider
+
+    # 1. Secret 전략 파라미터 오버라이드 & 직렬화 (격리된 Settings 인스턴스로 전역 오염 방지)
+    iso = Settings()
+    exported = export_current_strategy_params_dict(iso)
+    assert "min_projected_rr" in exported and "track_a_vcp_ratio_max" in exported
+    assert apply_strategy_params_override("{bad-json", target=iso) is False
+    orig_extra = dict(STRATEGY_EXTRA_PARAMS)
+    try:
+        ok = apply_strategy_params_override(
+            '{"min_projected_rr": 2.9, "track_a_vcp_ratio_max": 0.77, "extra_params": {"custom_flag": 42}}',
+            target=iso,
+        )
+        assert ok is True
+        assert iso.min_projected_rr == 2.9
+        assert iso.track_a_vcp_ratio_max == 0.77
+        assert get_strategy_param("custom_flag") == 42
+    finally:
+        STRATEGY_EXTRA_PARAMS.clear()
+        STRATEGY_EXTRA_PARAMS.update(orig_extra)
+
+    # 2. 공개 로그 민감정보 마스킹 (텔레그램 봇 토큰 URL, Bearer JWT, KIS 키·환경변수)
+    monkeypatch.setenv("KIS_APP_SECRET", "SUPER_SECRET_VALUE_9999")
+    raw_err = (
+        "HTTPSConnectionPool: https://api.telegram.org/bot123456:ABCdef_XYZ987654/sendMessage "
+        "Authorization=Bearer eyJhbGciOiJIUzI1NiJ9.payload123456 "
+        "appsecret=inline_secret_123 raw=SUPER_SECRET_VALUE_9999"
+    )
+    masked = sanitize_public_log(raw_err)
+    assert "ABCdef_XYZ987654" not in masked
+    assert "eyJhbGciOiJIUzI1NiJ9" not in masked
+    assert "inline_secret_123" not in masked
+    assert "SUPER_SECRET_VALUE_9999" not in masked
+    assert "***REDACTED***" in masked
+
+    # 3. 저장소 경량화 (컴팩트 JSON + 90일/600건/500시그널 정리 + ACTIVE 보존 + mtime 캐시)
+    store = StorageRepo(data_dir=tmp_path)
+    base_d = date(2025, 1, 1)
+    for i in range(95):
+        d_str = (base_d + timedelta(days=i)).strftime("%Y-%m-%d")
+        store.upsert_top20_day({"date": d_str, "top20_count": 20, "hit_count": 1, "miss_count": 19, "hit_rate_pct": 5.0, "hits": [], "misses": []})
+    top_doc = store.load_top20_doc()
+    assert len(top_doc["history"]) == 90
+    raw_top_txt = store.top20_path.read_text(encoding="utf-8")
+    assert "\n  " not in raw_top_txt  # 컴팩트 JSON 확인
+
+    entries = [{"date": "2026-12-01", "code": f"{i:06d}", "name": f"P{i}", "tags": ["GAP_BREAKAWAY"]} for i in range(620)]
+    store.append_pattern_entries(entries)
+    assert len(store.load_pattern_doc()["patterns"]) == 600
+    assert "\n  " not in store.pattern_path.read_text(encoding="utf-8")
+
+    # ACTIVE 1건 + COMPLETED 505건 -> 총 500건 유지하면서 ACTIVE 반드시 보존
+    store.upsert_signal({"signal_id": "20250101_000001_A", "signal_date": "2025-01-01", "code": "000001", "tracking": {"status": "ACTIVE"}})
+    sigs_bulk = store.load_signals_doc()["signals"]
+    for i in range(505):
+        sigs_bulk.append({"signal_id": f"20260101_{i + 10:06d}_B", "signal_date": "2026-01-01", "code": f"{i + 10:06d}", "tracking": {"status": "COMPLETED"}})
+    doc_sig = store.load_signals_doc()
+    doc_sig["signals"] = store._prune_signals(sigs_bulk, max_signals=500)
+    store.save_signals_doc(doc_sig)
+    saved_sigs = store.get_signals()
+    assert len(saved_sigs) == 500
+    assert any(s["signal_id"] == "20250101_000001_A" for s in saved_sigs)
+
+    # signals_cache 전달 시 쿨다운 정상 작동 확인
+    in_cd, _ = store.is_in_cooldown("000001", "2025-01-01", trading_dates=["2025-01-01"], signals_cache=saved_sigs)
+    assert in_cd is True
+
+    # 4. _LoopSessionCacheProvider 유니버스 TTL 캐시 & 세션 전환 초기화 검증
+    uni_calls = {"n": 0}
+    dates = _trading_dates(30, end="2026-12-09")
+    inner_prov = MockProvider(
+        universe=[{"code": "005930", "name": "삼성전자", "marcap": 4e14, "trading_val": 5e11, "price": 70000, "chg_pct": 2.0}],
+        ohlcv_map={},
+        supply_map={},
+        index_df=_make_index_df(dates),
+    )
+    orig_get_u = inner_prov.get_universe
+
+    def _counted_u(min_cap=None, max_cap=None):
+        uni_calls["n"] += 1
+        return orig_get_u(min_cap=min_cap, max_cap=max_cap)
+
+    inner_prov.get_universe = _counted_u  # type: ignore[method-assign]
+    cached_prov = _LoopSessionCacheProvider(inner_prov)
+    cached_prov._maybe_reset_on_transition(datetime(2026, 12, 9, 10, 0, tzinfo=KST))
+    assert len(cached_prov.get_universe()) == 1
+    assert len(cached_prov.get_universe()) == 1
+    assert uni_calls["n"] == 1
+    # 세션 전환(REGULAR -> AFTERMARKET) 시 유니버스 캐시 자동 초기화
+    cached_prov._maybe_reset_on_transition(datetime(2026, 12, 9, 16, 0, tzinfo=KST))
+    assert len(cached_prov.get_universe()) == 1
+    assert uni_calls["n"] == 2

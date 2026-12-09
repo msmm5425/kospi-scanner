@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from typing import Any
 
-from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, settings
+from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, sanitize_public_log, settings
 from indicators.technicals import compute_indicators, evaluate_intraday_confirmation, evaluate_weekly_mtf
 from notify.telegram_bot import TelegramNotifier
 from providers.base import MarketDataProvider, get_market_index_ohlcv
@@ -253,6 +253,7 @@ def run_scan(
     near_misses: list[dict[str, Any]] = []
     error_samples: list[str] = []
     candidates: list[dict[str, Any]] = []
+    signals_snapshot = store.get_signals() if hasattr(store, "get_signals") else None
 
     for item in universe:
         code = str(item["code"]).zfill(6)
@@ -294,6 +295,7 @@ def run_scan(
             target_date=signal_date,
             trading_dates=trading_dates,
             cooldown_days=settings.cooldown_trading_days,
+            signals_cache=signals_snapshot,
         )
         if in_cd:
             stats["cooldown_skipped"] += 1
@@ -635,8 +637,9 @@ def run_scan(
         try:
             return _inspect_candidate(cand)
         except Exception as exc:
-            err_tag = f"{cand.get('name', '?')}({cand.get('code', '?')}): {type(exc).__name__}: {str(exc)[:120]}"
-            logger.warning("종목 점검 중 예외 발생 [%s] -> 스킵: %s", cand.get("code"), exc)
+            safe_msg = sanitize_public_log(exc)[:120]
+            err_tag = f"{cand.get('name', '?')}({cand.get('code', '?')}): {type(exc).__name__}: {safe_msg}"
+            logger.warning("종목 점검 중 예외 발생 [%s] -> 스킵: %s", cand.get("code"), safe_msg)
             return {"outcome": "inspect_error", "error": err_tag}
 
     max_workers = 1 if (len(candidates) <= 1 or provider.provider_name in {"mock", "bootstrap_slice"}) else min(6, len(candidates))
@@ -701,6 +704,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         self._lock = threading.RLock()
         self._last_session = ""
         self._last_date = ""
+        self._universe_cache: dict[tuple[Any, Any], tuple[float, list[dict[str, Any]]]] = {}
         self._index_cache: dict[str, tuple[float, Any]] = {}
         self._ohlcv_cache: dict[str, tuple[float, Any]] = {}
         self._supply_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -711,6 +715,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         curr_sess = classify_market_session(eff_now)
         with self._lock:
             if curr_date != self._last_date or curr_sess != self._last_session:
+                self._universe_cache.clear()
                 self._index_cache.clear()
                 self._ohlcv_cache.clear()
                 self._supply_cache.clear()
@@ -722,7 +727,17 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         return 900.0 if self._last_session == "REGULAR" else 3600.0
 
     def get_universe(self, min_cap=None, max_cap=None):
-        return self._inner.get_universe(min_cap=min_cap, max_cap=max_cap)
+        key = (min_cap, max_cap)
+        now_ts = time.time()
+        ttl = 90.0 if self._last_session == "REGULAR" else 600.0
+        with self._lock:
+            cached = self._universe_cache.get(key)
+            if cached and (now_ts - cached[0]) < ttl:
+                return list(cached[1])
+        items = self._inner.get_universe(min_cap=min_cap, max_cap=max_cap)
+        with self._lock:
+            self._universe_cache[key] = (now_ts, list(items))
+        return list(items)
 
     def get_safety_status(self, code: str):
         return self._inner.get_safety_status(code)
@@ -884,6 +899,8 @@ def run_loop_mode(
 
     cycles = 0
     total_new = 0
+    last_git_pull_ts = 0.0
+    last_pull_session = ""
     while True:
         now_kst = datetime.now(tz=KST)
         if not force and (now_kst.hour > end_h or (now_kst.hour == end_h and now_kst.minute >= end_m)):
@@ -895,8 +912,12 @@ def run_loop_mode(
         if max_iterations is not None and cycles >= max_iterations:
             break
 
-        if git_sync:
+        curr_sess = classify_market_session(now_kst)
+        now_mono = time.time()
+        if git_sync and (cycles == 0 or curr_sess != last_pull_session or (now_mono - last_git_pull_ts) >= 900.0):
             _git_sync_pull()
+            last_git_pull_ts = now_mono
+            last_pull_session = curr_sess
 
         cached_provider._maybe_reset_on_transition(now_kst)
         res = run_scan(

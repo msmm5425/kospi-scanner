@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -118,22 +119,38 @@ class StorageRepo:
             else LEARNING_PROFILE_FILE
         )
         self._lock = threading.RLock()
+        self._read_cache: dict[Path, tuple[tuple[int, int, int], dict[str, Any]]] = {}
         self.data_dir.mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def _now_kst_str() -> str:
         return datetime.now(tz=KST).strftime("%Y-%m-%d %H:%M:%S KST")
 
+    @staticmethod
+    def _file_sig(path: Path) -> tuple[int, int, int] | None:
+        try:
+            st = path.stat()
+            return (st.st_mtime_ns, st.st_size, getattr(st, "st_ino", 0))
+        except OSError:
+            return None
+
     def _read_json(self, path: Path, default_factory) -> dict[str, Any]:
         with self._lock:
-            if not path.exists():
+            sig = self._file_sig(path)
+            if sig is None:
+                self._read_cache.pop(path, None)
                 return default_factory()
+            cached = self._read_cache.get(path)
+            if cached and cached[0] == sig:
+                return copy.deepcopy(cached[1])
             try:
                 with path.open("r", encoding="utf-8") as f:
                     data = json.load(f)
                 if isinstance(data, dict):
-                    return data
+                    self._read_cache[path] = (sig, data)
+                    return copy.deepcopy(data)
             except Exception:
+                self._read_cache.pop(path, None)
                 bak_path = path.with_suffix(path.suffix + ".bak")
                 if bak_path.exists():
                     try:
@@ -145,13 +162,20 @@ class StorageRepo:
                         pass
             return default_factory()
 
-    def _write_json_atomic(self, path: Path, payload: dict[str, Any]) -> None:
+    def _write_json_atomic(
+        self,
+        path: Path,
+        payload: dict[str, Any],
+        compact: bool = False,
+    ) -> None:
         with self._lock:
             path.parent.mkdir(parents=True, exist_ok=True)
             payload = dict(payload)
             payload["updated_at"] = self._now_kst_str()
+            self._read_cache.pop(path, None)
 
-            if path.exists():
+            is_ci = os.getenv("GITHUB_ACTIONS", "").lower() == "true"
+            if path.exists() and not is_ci:
                 bak_path = path.with_suffix(path.suffix + ".bak")
                 try:
                     shutil.copy2(path, bak_path)
@@ -164,10 +188,16 @@ class StorageRepo:
             tmp_path = Path(tmp_name)
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(payload, f, ensure_ascii=False, indent=2)
+                    if compact:
+                        json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+                    else:
+                        json.dump(payload, f, ensure_ascii=False, indent=2)
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp_path, path)
+                new_sig = self._file_sig(path)
+                if new_sig is not None:
+                    self._read_cache[path] = (new_sig, copy.deepcopy(payload))
             except Exception:
                 if tmp_path.exists():
                     try:
@@ -196,6 +226,24 @@ class StorageRepo:
             if str((s.get("tracking") or {}).get("status", "ACTIVE")).upper() == "ACTIVE"
         ]
 
+    @staticmethod
+    def _prune_signals(signals: list[dict[str, Any]], max_signals: int = 500) -> list[dict[str, Any]]:
+        """ACTIVE 시그널은 전량 보존하고, 완료 시그널이 상한을 초과할 때만 오래된 순으로 경량 정리한다."""
+        if len(signals) <= max_signals:
+            return signals
+        active = [
+            s for s in signals if str((s.get("tracking") or {}).get("status", "ACTIVE")).upper() == "ACTIVE"
+        ]
+        completed = [
+            s for s in signals if str((s.get("tracking") or {}).get("status", "ACTIVE")).upper() != "ACTIVE"
+        ]
+        completed.sort(key=lambda s: (str(s.get("signal_date", "")), str(s.get("signal_id", ""))))
+        keep_completed = max(0, max_signals - len(active))
+        kept = completed[-keep_completed:] if keep_completed > 0 else []
+        merged = kept + active
+        merged.sort(key=lambda s: (str(s.get("signal_date", "")), str(s.get("signal_id", ""))))
+        return merged
+
     def upsert_signal(self, signal_record: dict[str, Any]) -> bool:
         """동일 signal_id 존재 시 갱신, 신규면 추가. 신규 추가 시 True 반환."""
         sig_id = str(signal_record.get("signal_id") or "").strip()
@@ -208,9 +256,11 @@ class StorageRepo:
             for idx, item in enumerate(signals):
                 if item.get("signal_id") == sig_id:
                     signals[idx] = signal_record
+                    doc["signals"] = self._prune_signals(signals)
                     self.save_signals_doc(doc)
                     return False
             signals.append(signal_record)
+            doc["signals"] = self._prune_signals(signals)
             self.save_signals_doc(doc)
             return True
 
@@ -220,10 +270,11 @@ class StorageRepo:
         target_date: str,
         trading_dates: list[str] | None = None,
         cooldown_days: int = 5,
+        signals_cache: list[dict[str, Any]] | None = None,
     ) -> tuple[bool, str]:
         """동일 종목이 최근 cooldown_days 거래일 이내 이미 포착되었는지 확인."""
         norm_code = str(code).zfill(6)
-        signals = self.get_signals()
+        signals = signals_cache if signals_cache is not None else self.get_signals()
         same_code = [s for s in signals if str(s.get("code", "")).zfill(6) == norm_code]
         if not same_code:
             return False, ""
@@ -293,14 +344,14 @@ class StorageRepo:
             for idx, item in enumerate(hist):
                 if item.get("date") == target_date:
                     hist[idx] = day_record
-                    self._write_json_atomic(self.top20_path, doc)
+                    self._write_json_atomic(self.top20_path, doc, compact=True)
                     return
             hist.append(day_record)
             hist.sort(key=lambda x: str(x.get("date", "")))
-            # 최근 180거래일 보관
-            if len(hist) > 180:
-                doc["history"] = hist[-180:]
-            self._write_json_atomic(self.top20_path, doc)
+            # 최근 90거래일 보관 (컴팩트 JSON 저장으로 저장소 용량 절감)
+            if len(hist) > 90:
+                doc["history"] = hist[-90:]
+            self._write_json_atomic(self.top20_path, doc, compact=True)
 
     # ── pattern_queue.json ───────────────────────────────────────────────
     def load_pattern_doc(self) -> dict[str, Any]:
@@ -327,9 +378,9 @@ class StorageRepo:
                     existing[key] = len(patterns) - 1
                     added += 1
             patterns.sort(key=lambda x: (str(x.get("date", "")), str(x.get("code", ""))))
-            if len(patterns) > 1000:
-                doc["patterns"] = patterns[-1000:]
-            self._write_json_atomic(self.pattern_path, doc)
+            if len(patterns) > 600:
+                doc["patterns"] = patterns[-600:]
+            self._write_json_atomic(self.pattern_path, doc, compact=True)
         return added
 
     # ── learning_profile.json ────────────────────────────────────────────

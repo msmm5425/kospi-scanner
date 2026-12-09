@@ -5,8 +5,9 @@ import time
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
 
-from config.settings import settings
+from config.settings import sanitize_public_log, settings
 from risk.krx_tick import round_to_tick
 
 logger = logging.getLogger(__name__)
@@ -458,6 +459,10 @@ class TelegramNotifier:
         self.token = (settings.telegram_token if token is None else token).strip()
         self.chat_id = (settings.telegram_chat_id if chat_id is None else chat_id).strip()
         self.dry_run = settings.dry_run if dry_run is None else bool(dry_run)
+        self._session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=4, pool_maxsize=4)
+        self._session.mount("https://", adapter)
+        self._session.mount("http://", adapter)
 
     @staticmethod
     def _split_chunks(text: str, limit: int = 3900) -> list[str]:
@@ -493,7 +498,7 @@ class TelegramNotifier:
             sent = False
             for attempt in range(3):
                 try:
-                    resp = requests.post(
+                    resp = self._session.post(
                         url,
                         json={
                             "chat_id": self.chat_id,
@@ -510,15 +515,15 @@ class TelegramNotifier:
                         wait_s = int((resp.json().get("parameters") or {}).get("retry_after") or 3)
                         time.sleep(wait_s + 0.5)
                         continue
-                    logger.warning("Telegram HTTP %s: %s", resp.status_code, resp.text[:200])
+                    logger.warning("Telegram HTTP %s: %s", resp.status_code, sanitize_public_log(resp.text[:200]))
                 except Exception as e:
-                    logger.warning("Telegram exception (%s/3): %s", attempt + 1, e)
+                    logger.warning("Telegram exception (%s/3): %s", attempt + 1, sanitize_public_log(e))
                 time.sleep(1.0)
             if not sent:
                 ok_all = False
         if not ok_all:
-            logger.error("Telegram 메시지 전송에 최종 실패했습니다 (chat_id=%s).", self.chat_id)
-            print(f"[Telegram 전송 실패] 메시지 발송 실패 (토큰/채팅ID 및 네트워크 상태를 확인하세요, chat_id={self.chat_id})")
+            logger.error("Telegram 메시지 전송에 최종 실패했습니다.")
+            print("[Telegram 전송 실패] 메시지 발송 실패 (토큰/채팅ID 및 네트워크 상태를 확인하세요)")
         return ok_all
 
     def send_signal_alert(self, signal: dict[str, Any]) -> bool:

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 try:
     from dotenv import load_dotenv
@@ -168,3 +171,138 @@ class Settings:
 
 
 settings = Settings()
+
+# 공개 저장소 보안: 핵심 전략 임계값 오버라이드용 GitHub Secret (KOSPI_STRATEGY_PARAMS_JSON)
+STRATEGY_EXTRA_PARAMS: dict[str, Any] = {}
+
+_STRATEGY_PARAM_CASTERS: dict[str, type] = {
+    "min_marcap_krw": int,
+    "max_marcap_krw": int,
+    "kosdaq_min_marcap_krw": int,
+    "kosdaq_max_marcap_krw": int,
+    "top20_min_trading_val_krw": int,
+    "min_turnover_marcap_ratio_pct": float,
+    "turnover_exception_abs_floor_krw": int,
+    "min_chg_pct": float,
+    "max_chg_pct": float,
+    "max_upper_wick_ratio": float,
+    "max_disparity_20_pct": float,
+    "weak_regime_index_drop_pct": float,
+    "track_a_vcp_ratio_max": float,
+    "track_a_dry_vol_ratio_max": float,
+    "track_a_breakout_vol_ratio_min": float,
+    "track_a_pivot_proximity_min": float,
+    "track_a_atr_mult": float,
+    "track_a_max_risk_pct": float,
+    "track_b_anchor_min_chg_pct": float,
+    "track_b_anchor_min_vol_ratio": float,
+    "track_b_lookback_min_days": int,
+    "track_b_lookback_max_days": int,
+    "track_b_adj_max_vol_vs_anchor": float,
+    "track_b_reignite_min_vol_vs_prev": float,
+    "track_b_max_risk_pct": float,
+    "track_c_max_ratio_to_120h": float,
+    "track_c_box_20d_range_max": float,
+    "track_c_supply_pos_days_min": int,
+    "track_c_breakout_vol_ratio_min": float,
+    "track_c_max_risk_pct": float,
+    "min_clear_upside_pct": float,
+    "min_projected_rr": float,
+    "weak_regime_min_rr": float,
+    "blue_sky_upside_pct": float,
+    "heavy_vol_resistance_mult": float,
+    "resistance_lookback_days": int,
+    "cooldown_trading_days": int,
+    "premarket_max_gap_over_ceiling_pct": float,
+}
+
+
+def apply_strategy_params_override(
+    raw_json_or_dict: str | dict[str, Any] | None,
+    target: Settings | None = None,
+) -> bool:
+    """GitHub Secret(KOSPI_STRATEGY_PARAMS_JSON)에서 핵심 전략 임계값·추가 파라미터를 안전 주입한다."""
+    if not raw_json_or_dict:
+        return False
+    try:
+        data = (
+            json.loads(raw_json_or_dict)
+            if isinstance(raw_json_or_dict, str)
+            else dict(raw_json_or_dict)
+        )
+    except Exception:
+        return False
+    if not isinstance(data, dict) or not data:
+        return False
+
+    dst = target or settings
+    applied = False
+    for key, caster in _STRATEGY_PARAM_CASTERS.items():
+        if key in data and data[key] is not None:
+            try:
+                object.__setattr__(dst, key, caster(data[key]))
+                applied = True
+            except Exception:
+                pass
+
+    extra = data.get("extra_params") or data.get("EXTRA_PARAMS")
+    if isinstance(extra, dict):
+        STRATEGY_EXTRA_PARAMS.update(extra)
+        applied = True
+    return applied
+
+
+def get_strategy_param(name: str, default: Any = None) -> Any:
+    """전략 파라미터 조회 (EXTRA_PARAMS -> settings 필드 -> default)."""
+    if name in STRATEGY_EXTRA_PARAMS:
+        return STRATEGY_EXTRA_PARAMS[name]
+    return getattr(settings, name, default)
+
+
+def export_current_strategy_params_dict(target: Settings | None = None) -> dict[str, Any]:
+    """현재 활성 전략 핵심 수치를 GitHub Secret(KOSPI_STRATEGY_PARAMS_JSON) 등록용 dict로 직렬화."""
+    src = target or settings
+    out: dict[str, Any] = {k: getattr(src, k) for k in _STRATEGY_PARAM_CASTERS if hasattr(src, k)}
+    if STRATEGY_EXTRA_PARAMS:
+        out["extra_params"] = dict(STRATEGY_EXTRA_PARAMS)
+    return out
+
+
+_LOG_TG_BOT_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]{10,}")
+_LOG_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._-]{12,}", re.IGNORECASE)
+_LOG_SECRET_KV_RE = re.compile(
+    r"(KOSPI_STRATEGY_PARAMS_JSON|STRATEGY_PARAMS_JSON|KOSPI_TELEGRAM_TOKEN|KOSPI_TELEGRAM_CHAT_ID|"
+    r"KIS_APP_KEY|KIS_APP_SECRET|KIS_ACCESS_TOKEN|KB_APP_KEY|KB_APP_SECRET|"
+    r"appkey|appsecret|authorization|GH_TOKEN)\s*[=:]\s*\S+",
+    re.IGNORECASE,
+)
+
+
+def sanitize_public_log(text: Any) -> str:
+    """공개 Actions 로그·예외 메시지에 토큰·API 키·전략 JSON이 노출되지 않도록 마스킹한다."""
+    s = str(text or "")
+    if not s:
+        return ""
+    s = _LOG_TG_BOT_RE.sub("bot***REDACTED***", s)
+    s = _LOG_BEARER_RE.sub(r"\1***REDACTED***", s)
+    s = _LOG_SECRET_KV_RE.sub(r"\1=***REDACTED***", s)
+    for env_k in (
+        "KOSPI_TELEGRAM_TOKEN",
+        "KOSPI_TELEGRAM_CHAT_ID",
+        "KIS_APP_KEY",
+        "KIS_APP_SECRET",
+        "KIS_ACCESS_TOKEN",
+        "KB_APP_KEY",
+        "KB_APP_SECRET",
+        "KOSPI_STRATEGY_PARAMS_JSON",
+        "STRATEGY_PARAMS_JSON",
+    ):
+        v = (os.getenv(env_k) or "").strip()
+        if len(v) >= 6 and v in s:
+            s = s.replace(v, "***REDACTED***")
+    return s
+
+
+apply_strategy_params_override(
+    os.getenv("KOSPI_STRATEGY_PARAMS_JSON", "") or os.getenv("STRATEGY_PARAMS_JSON", "")
+)
