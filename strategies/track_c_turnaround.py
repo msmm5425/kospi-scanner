@@ -114,8 +114,6 @@ def evaluate_track_c(
     else:
         invalidation_raw = box_low_10d
 
-    invalidation_raw = max(box_low_10d, tight_turnaround_stop) if box_low_10d < max_risk_floor else box_low_10d
-
     mode1 = {
         "track": "TRACK_C_TURNAROUND",
         "track_label": "Track C (바닥권 수급 매집 전환)",
@@ -230,7 +228,7 @@ def _evaluate_fib_pullback_rebound(df: pd.DataFrame, supply: dict[str, Any]) -> 
         and float(kdj_s.iloc[-1]) > float(kdj_s.iloc[-2])
         and float(ppo_h.iloc[-1]) >= float(ppo_h.iloc[-2])
     )
-    ma_support_ok = (ma60 <= 0 or close_today >= ma60 * 0.96) or (ma120 > 0 and close_today >= ma120 * 0.98)
+    ma_support_ok = (ma60 > 0 and close_today >= ma60 * 0.96) or (ma120 > 0 and close_today >= ma120 * 0.98)
     if not (had_flush and mom_turn and ma_support_ok):
         failed.append("RSI·KDJ·PPO 반등 전환 또는 장기선 지지 미충족")
 
@@ -260,7 +258,7 @@ def _evaluate_fib_pullback_rebound(df: pd.DataFrame, supply: dict[str, Any]) -> 
         "invalidation_raw": round(inval, 2),
         "metrics": {
             "sub_mode": "FIB_REBOUND",
-            "anchor_idx": peak_abs,
+            "wave1_peak_idx": peak_abs,
             "wave1_gain_pct": round(wave1_gain_pct, 1),
             "fib_ret": round(fib_ret, 2),
             "vol_dry_pct": round(dry_ratio * 100.0, 1),

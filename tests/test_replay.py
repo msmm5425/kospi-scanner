@@ -65,9 +65,12 @@ def run_synthetic_replay() -> int:
         print(f"[SYNTHETIC REPLAY] 포착 {len(scan_res['signals'])}종목:")
         for sig in scan_res["signals"]:
             print("---\n" + format_signal_message(sig))
+        assert len(scan_res["signals"]) == 3, f"expected 3 tracks, got {len(scan_res['signals'])}"
 
         err_res = update_error_logs(provider=provider, storage=repo, as_of_date="2026-11-20")
         top20_res = analyze_top20(provider=provider, storage=repo, as_of_date="2026-11-20")
+        assert err_res["active_checked"] == 3
+        assert top20_res["summary"]["hit_count"] == 1
         print("---\n" + format_top20_analysis_message(err_res, top20_res))
     return 0
 

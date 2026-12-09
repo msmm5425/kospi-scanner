@@ -67,8 +67,8 @@ def evaluate_rr_geometry(
     risk_pct = round(((entry_tick - inval_tick) / entry_tick) * 100.0, 2)
     base_resp["risk_pct"] = risk_pct
 
-    if risk_pct < 0.5:
-        msg = f"무효화 폭 극소 ({risk_pct:.2f}% < 0.50% 노이즈 구간)"
+    if risk_pct < 1.2:
+        msg = f"무효화 폭 극소 ({risk_pct:.2f}% < 1.20% 노이즈 구간)"
         base_resp["reject_reason"] = msg
         base_resp["failed_reasons"] = [msg]
         return base_resp
@@ -89,7 +89,7 @@ def evaluate_rr_geometry(
         vol_base = hist["volume"].rolling(20, min_periods=5).mean().shift(1)
 
     vol_ratio_ok = (vol_base > 0) & (hist["volume"] >= settings.heavy_vol_resistance_mult * vol_base)
-    above_entry = hist["high"] > (entry_tick * 1.025)
+    above_entry = hist["high"] > (entry_tick * 1.005)
     heavy_candidates = hist[vol_ratio_ok & above_entry]
 
     prior_120_high = float(hist["high"].max()) if not hist.empty else 0.0
@@ -99,17 +99,19 @@ def evaluate_rr_geometry(
     is_blue_sky = False
     if not heavy_candidates.empty:
         raw_nearest = float(heavy_candidates["high"].min())
-        nearest_res = round_to_tick(raw_nearest, mode="up")
+        nearest_res = round_to_tick(raw_nearest, mode="down")
         clear_upside_pct = round(((nearest_res - entry_tick) / entry_tick) * 100.0, 2)
     elif is_near_or_new_120h:
         is_blue_sky = True
         clear_upside_pct = float(settings.blue_sky_upside_pct)
     else:
         # 120일 신고가 돌파가 아닌데 2배 거래량 매물대만 없는 경우 보수적으로 120일 전고점까지를 공간으로 측정
-        nearest_res = round_to_tick(prior_120_high, mode="up")
+        nearest_res = round_to_tick(prior_120_high, mode="down")
         clear_upside_pct = round(((nearest_res - entry_tick) / entry_tick) * 100.0, 2)
 
-    projected_rr = round(clear_upside_pct / risk_pct, 2) if risk_pct > 0 else 0.0
+    # KRX 왕복 마찰비용(세금·수수료·스프레드 약 0.35%) 반영 및 비현실적 R:R 폭주 상한(10.0)
+    net_upside_pct = max(0.0, clear_upside_pct - 0.35)
+    projected_rr = min(10.0, round(net_upside_pct / risk_pct, 2)) if risk_pct > 0 else 0.0
 
     # 정규장 기준 1:3 R:R 및 최대 허용 리스크가 유지되는 추격 허용 상한가 계산
     target_ceiling = (

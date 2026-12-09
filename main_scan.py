@@ -6,7 +6,7 @@ import sys
 
 from datetime import datetime
 
-from config.settings import KST, settings
+from config.settings import KST, install_log_redaction_filter, settings
 from engines.closing_picker import build_and_send_closing_briefing
 from engines.scanner import run_loop_mode, run_scan
 from notify.telegram_bot import TelegramNotifier, format_scan_diagnostic_summary
@@ -19,6 +19,7 @@ def _configure_logging(verbose: bool = False) -> None:
         level=level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+    install_log_redaction_filter()
 
 
 def main(argv: list[str] | None = None) -> int:

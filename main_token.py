@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from config.settings import KST, settings
+from config.settings import KST, install_log_redaction_filter, settings
 from providers.kis_provider import KISProvider
 
 
@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    install_log_redaction_filter()
 
     if settings.data_provider != "kis" or not settings.kis_app_key or not settings.kis_app_secret:
         print(f"[KIS TOKEN] data_provider={settings.data_provider} — 토큰 사전 확보 스킵")

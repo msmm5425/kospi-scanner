@@ -4,6 +4,7 @@ from typing import Any
 
 import pandas as pd
 
+from config.settings import settings
 from indicators.technicals import compute_bb_squeeze_percentile, evaluate_squeeze_and_cvd
 
 _PATTERN_LABELS = {
@@ -33,7 +34,11 @@ def _eval_dynamic_dna_pattern(
     open_today = float(row["open"])
     prev_close = float(prev["close"])
     vol_today = float(row["volume"])
-    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    vol_ma20_prev = (
+        float(row["vol_ma20_prev"])
+        if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
+        else (float(row["vol_ma20"]) if pd.notna(row.get("vol_ma20")) else 0.0)
+    )
     atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
     vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
 
@@ -48,14 +53,18 @@ def _eval_dynamic_dna_pattern(
     v_base = float(df["volume"].iloc[-24:-6].mean()) if len(df) >= 25 else v_rec
     pre_dry = (v_rec / max(v_base, 1e-8))
     pre_rsi = float(df["rsi6"].iloc[-2]) if "rsi6" in df.columns else 50.0
-    ma20 = float(row["ma20"]) if pd.notna(row.get("ma20")) else close_today
-    dist_ma20 = ((close_today - ma20) / max(ma20, 1e-8)) * 100.0
+    ma20_pre = float(prev["ma20"]) if pd.notna(prev.get("ma20")) else prev_close
+    dist_ma20 = ((prev_close - ma20_pre) / max(ma20_pre, 1e-8)) * 100.0
 
+    rsi_hi = min(72.0, float(dna_formula.get("pre_rsi_max", 70.0)))
+    rsi_lo = min(rsi_hi, max(15.0, float(dna_formula.get("pre_rsi_min", 25.0))))
+    dist_hi = min(18.0, float(dna_formula.get("ma20_1d_dist_max", 12.0)))
+    dist_lo = min(dist_hi, max(-10.0, float(dna_formula.get("ma20_1d_dist_min", -4.0))))
     checks = [
         pre_bb_width <= min(25.0, float(dna_formula.get("bb_width_max", 16.0))),
         pre_dry <= min(0.95, float(dna_formula.get("vol_dry_max", 0.85))),
-        float(dna_formula.get("pre_rsi_min", 25.0)) <= pre_rsi <= min(72.0, float(dna_formula.get("pre_rsi_max", 70.0))),
-        float(dna_formula.get("ma20_1d_dist_min", -4.0)) <= dist_ma20 <= min(18.0, float(dna_formula.get("ma20_1d_dist_max", 12.0))),
+        rsi_lo <= pre_rsi <= rsi_hi,
+        dist_lo <= dist_ma20 <= dist_hi,
     ]
     matched_cnt = sum(1 for c in checks if c)
     if matched_cnt < 3:
@@ -68,7 +77,11 @@ def _eval_dynamic_dna_pattern(
 
     low_5d = float(df.iloc[-6:-1]["low"].min())
     raw_inval = min(low_5d, close_today - 1.5 * atr14)
-    inval = max(raw_inval, min(float(row["low"]), close_today - atr14))
+    max_risk_floor = close_today * (1.0 - settings.track_a_max_risk_pct / 100.0)
+    if raw_inval < max_risk_floor:
+        inval = max(raw_inval, min(float(row["low"]), close_today - atr14))
+    else:
+        inval = raw_inval
     return {
         "invalidation_raw": round(inval, 2),
         "metrics": {
@@ -90,7 +103,11 @@ def _eval_single_pattern(pat: str, df: pd.DataFrame, supply: dict[str, Any]) -> 
     low_today = float(row["low"])
     prev_close = float(prev["close"])
     vol_today = float(row["volume"])
-    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    vol_ma20_prev = (
+        float(row["vol_ma20_prev"])
+        if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
+        else (float(row["vol_ma20"]) if pd.notna(row.get("vol_ma20")) else 0.0)
+    )
     atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
     vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
 

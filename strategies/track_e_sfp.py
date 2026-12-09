@@ -31,7 +31,11 @@ def evaluate_track_e(
     close_today = float(row["close"])
     open_today = float(row["open"])
     vol_today = float(row["volume"])
-    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    vol_ma20_prev = (
+        float(row["vol_ma20_prev"])
+        if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
+        else (float(row["vol_ma20"]) if pd.notna(row.get("vol_ma20")) else 0.0)
+    )
     obv_today = float(row.get("obv") or 0.0)
     obv_ma5 = float(row.get("obv_ma5") or 0.0)
 
@@ -55,10 +59,14 @@ def evaluate_track_e(
         if w_ratio > max_lwick_3:
             max_lwick_3 = w_ratio
 
+    prior_idx_rel = int(np.argmin(prior_slice.values)) if not prior_slice.empty else 0
+    prior_abs_idx = len(lows) - span - 3 + prior_idx_rel
+    has_gap = (len(lows) - 1 - prior_abs_idx) >= 6
+
     failed: list[str] = []
 
-    # 1. 전저점 스윕(-0.2% ~ -5.0%) 후 아래꼬리(>=35%) 및 지지선 재탈환 양봉
-    swept_floor = 0.2 <= sweep_depth_pct <= 5.0
+    # 1. 전저점 스윕(-0.2% ~ -5.0%, 최소 6거래일 이상 이격) 후 아래꼬리(>=35%) 및 지지선 재탈환 양봉
+    swept_floor = has_gap and (0.2 <= sweep_depth_pct <= 5.0)
     reclaimed = (
         (prior_floor * 1.001 <= close_today <= prior_floor * 1.06)
         and (close_today > open_today)
@@ -78,16 +86,14 @@ def evaluate_track_e(
         failed.append(f"반전 거래량 {vol_ratio * 100:.0f}% < 145%")
 
     # 3. PPO·RSI(6) 강세 다이버전스 또는 KDJ 바닥 급반전
-    prior_idx_rel = int(np.argmin(prior_slice.values)) if not prior_slice.empty else 0
-    prior_abs_idx = len(lows) - span - 3 + prior_idx_rel
-    has_gap = (len(lows) - 1 - prior_abs_idx) >= 6
     min_rsi6_5 = float(rsi6.iloc[-5:].min())
     min_ppo_5 = float(ppo.iloc[-5:].min())
     min_kdj_5 = float(kdj_j.iloc[-5:].min())
-    rsi_div = has_gap and (min_rsi6_5 >= float(rsi6.iloc[prior_abs_idx]) + 2.5)
+    rsi_rising = float(rsi6.iloc[-1]) > float(rsi6.iloc[-2])
+    rsi_div = has_gap and rsi_rising and (min_rsi6_5 >= float(rsi6.iloc[prior_abs_idx]) + 2.5)
     ppo_turn = float(ppo_hist.iloc[-1]) > float(ppo_hist.iloc[-2])
     ppo_div = has_gap and (min_ppo_5 >= float(ppo.iloc[prior_abs_idx]) + 0.10) and ppo_turn
-    kdj_turn = (min_kdj_5 <= 28.0) and (float(kdj_j.iloc[-1]) > float(kdj_j.iloc[-2])) and (float(rsi6.iloc[-1]) > float(rsi6.iloc[-2]))
+    kdj_turn = has_gap and (min_kdj_5 <= 28.0) and (float(kdj_j.iloc[-1]) > float(kdj_j.iloc[-2])) and rsi_rising
 
     if not (ppo_div or rsi_div or kdj_turn):
         failed.append("PPO/RSI 다이버전스·KDJ 바닥 반전 미확인")

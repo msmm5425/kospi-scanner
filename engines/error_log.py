@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from datetime import datetime
 import logging
 from typing import Any
 
-from config.settings import settings
+from config.settings import KST, settings
 from indicators.technicals import compute_indicators
 from providers.base import MarketDataProvider, get_market_index_ohlcv
 from storage.repo import StorageRepo, repo as default_repo
@@ -51,10 +52,12 @@ def _diagnose_error_tags(
         except Exception as e:
             logger.debug("error_log supply lookup failed (%s): %s", code, e)
 
-    # 3. FAKEOUT_WICK: 돌파 당일 윗꼬리 과다(>=0.30) 또는 D+1 종가 진입가 이탈
+    # 3. FAKEOUT_WICK: 돌파 당일 윗꼬리 과다(>=0.30) / D1_FAILED_FOLLOWTHROUGH: D+1 종가 진입가 이탈 분리
     d1_close = float(post_df.iloc[0]["close"])
-    if float(snap.get("upper_wick_ratio", 0.0)) >= 0.30 or (entry_p > 0 and d1_close < entry_p):
+    if float(snap.get("upper_wick_ratio", 0.0)) >= 0.30:
         tags.append("FAKEOUT_WICK")
+    if entry_p > 0 and d1_close < entry_p:
+        tags.append("D1_FAILED_FOLLOWTHROUGH")
 
     # 4. INDEX_DRAG: D+1~D+2 KOSPI 지수 -1.5% 이상 동반 급락
     if index_df is not None and not index_df.empty:
@@ -108,8 +111,25 @@ def update_error_logs(
         if not code or not signal_date or entry_p <= 0 or risk_pct <= 0:
             continue
 
+        inval_p = float(rr.get("invalidation_ref_price") or 0.0)
+        p4_sl = float(((sig.get("phase4_sl_tp") or {}).get("sl_price")) or 0.0)
+        stop_p = max(inval_p, p4_sl) if (inval_p > 0 and p4_sl > 0) else (inval_p or p4_sl)
+
+        # 시그널 발생일로부터 경과일 기반으로 충분한 bars 동적 확보 (60일 초과 장기 체류 절단 방지)
+        need_bars = 60
         try:
-            raw_df = provider.get_daily_ohlcv(code, bars=60, end_date=as_of_date)
+            d_sig = datetime.strptime(signal_date[:10], "%Y-%m-%d").date()
+            d_ref = (
+                datetime.strptime(as_of_date[:10], "%Y-%m-%d").date()
+                if as_of_date
+                else datetime.now(tz=KST).date()
+            )
+            need_bars = max(60, min(260, int((d_ref - d_sig).days * 0.8) + 30))
+        except Exception:
+            pass
+
+        try:
+            raw_df = provider.get_daily_ohlcv(code, bars=need_bars, end_date=as_of_date)
         except Exception as e:
             logger.warning("오답노트 일봉 조회 실패 [%s(%s)] -> 스킵: %s", sig.get("name"), code, e)
             continue
@@ -123,14 +143,41 @@ def update_error_logs(
             continue
 
         days_elapsed = len(post_10)
-        mfe_pct = round(((float(post_10["high"].max()) - entry_p) / entry_p) * 100.0, 2)
-        mae_pct = round(((float(post_10["low"].min()) - entry_p) / entry_p) * 100.0, 2)
+        # 경로 기반(Path-Aware) 시계열 순회: 손절 이탈 후 반등("좀비 승자") 차단 및 MFE 이전 MAE 분리 산출
+        stopped_out = False
+        stop_day: int | None = None
+        pre_stop_max_high = entry_p
+        raw_max_high = float(post_10["high"].max())
+        raw_min_low = float(post_10["low"].min())
+        pre_mfe_min_low = entry_p
+        running_min_low = entry_p
+
+        for day_i, (_, bar) in enumerate(post_10.iterrows(), start=1):
+            b_o = float(bar["open"])
+            b_h = float(bar["high"])
+            b_l = float(bar["low"])
+            if b_l < running_min_low:
+                running_min_low = b_l
+            if not stopped_out:
+                # 갭하락 손절(open <= stop_p) 또는 장중 손절선 이탈(low <= stop_p) 보수적 우선 판정
+                if stop_p > 0 and (b_o <= stop_p or b_l <= stop_p):
+                    stopped_out = True
+                    stop_day = day_i
+                else:
+                    if b_h > pre_stop_max_high:
+                        pre_stop_max_high = b_h
+                        pre_mfe_min_low = running_min_low
+
+        mfe_ref_high = pre_stop_max_high if stopped_out else raw_max_high
+        mfe_pct = round(((mfe_ref_high - entry_p) / entry_p) * 100.0, 2)
+        mae_pct = round(((raw_min_low - entry_p) / entry_p) * 100.0, 2)
+        pre_mfe_mae_pct = round(((pre_mfe_min_low - entry_p) / entry_p) * 100.0, 2)
         max_r = round(max(0.0, mfe_pct) / risk_pct, 2)
 
         hit_10 = bool(mfe_pct >= 10.0)
         hit_20 = bool(mfe_pct >= 20.0)
         hit_30 = bool(mfe_pct >= 30.0)
-        hit_3r = bool(max_r >= settings.min_projected_rr)
+        hit_3r = bool(max_r >= 3.0)
 
         closes_map: dict[str, int | None] = {}
         for d_n in (1, 3, 5, 7, 10):
@@ -145,7 +192,8 @@ def update_error_logs(
 
         error_tags = list(sig.get("error_tags") or [])
         last_close = float(post_10.iloc[-1]["close"])
-        if is_completed and (not hit_10 or not hit_3r) and last_close < entry_p:
+        is_loser = (not hit_10 and not hit_3r) and (stopped_out or last_close < entry_p)
+        if is_completed and is_loser:
             error_tags = _diagnose_error_tags(sig, post_10, sig_index_df, provider)
 
         updated_sig = dict(sig)
@@ -154,6 +202,9 @@ def update_error_logs(
             "days_elapsed": days_elapsed,
             "mfe_pct": mfe_pct,
             "mae_pct": mae_pct,
+            "pre_mfe_mae_pct": pre_mfe_mae_pct,
+            "stopped_out": stopped_out,
+            "stop_day": stop_day,
             "max_r_multiple": max_r,
             "hit_10pct": hit_10,
             "hit_20pct": hit_20,

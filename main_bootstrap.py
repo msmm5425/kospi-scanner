@@ -4,7 +4,7 @@ import argparse
 import logging
 import sys
 
-from config.settings import settings
+from config.settings import install_log_redaction_filter, settings
 from engines.bootstrap_learner import run_bootstrap_learning
 from providers.factory import create_provider
 
@@ -20,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
 
     level = logging.DEBUG if args.verbose else getattr(logging, settings.log_level, logging.INFO)
     logging.basicConfig(level=level, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+    install_log_redaction_filter()
 
     provider = create_provider(provider_name=args.provider)
     res = run_bootstrap_learning(

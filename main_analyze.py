@@ -7,7 +7,7 @@ import sys
 from datetime import datetime
 from typing import Any
 
-from config.settings import KST, settings
+from config.settings import KST, install_log_redaction_filter, settings
 from engines.auto_learner import run_auto_learning
 from engines.bootstrap_learner import run_bootstrap_learning
 from engines.error_log import update_error_logs
@@ -23,6 +23,7 @@ def _configure_logging(verbose: bool = False) -> None:
         level=level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+    install_log_redaction_filter()
 
 
 def main(argv: list[str] | None = None) -> int:

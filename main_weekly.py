@@ -6,7 +6,7 @@ import sys
 
 from datetime import datetime
 
-from config.settings import KST, settings
+from config.settings import KST, install_log_redaction_filter, settings
 from engines.weekly_report import build_weekly_report
 from notify.telegram_bot import TelegramNotifier, format_weekly_report_message
 from storage.repo import repo as default_repo
@@ -18,6 +18,7 @@ def _configure_logging(verbose: bool = False) -> None:
         level=level,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+    install_log_redaction_filter()
 
 
 def main(argv: list[str] | None = None) -> int:

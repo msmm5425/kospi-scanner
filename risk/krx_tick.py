@@ -49,12 +49,13 @@ def round_to_tick(price: float, mode: str = "nearest") -> int:
         return 0
 
     tick = get_tick_size(p)
+    ratio = p / tick
     if mode == "down":
-        snapped = int(math.floor(p / tick) * tick)
+        snapped = int(math.floor(ratio + 1e-9) * tick)
     elif mode == "up":
-        snapped = int(math.ceil(p / tick) * tick)
+        snapped = int(math.ceil(ratio - 1e-9) * tick)
     else:
-        snapped = int(round(p / tick) * tick)
+        snapped = int(round(ratio) * tick)
 
     if snapped <= 0:
         return 1
@@ -62,12 +63,13 @@ def round_to_tick(price: float, mode: str = "nearest") -> int:
     # 올림/반올림으로 상위 호가 구간 경계를 넘은 경우 상위 구간 호가 단위로 재정렬
     upper_tick = get_tick_size(snapped)
     if upper_tick != tick:
+        u_ratio = snapped / upper_tick
         if mode == "up":
-            snapped = int(math.ceil(snapped / upper_tick) * upper_tick)
+            snapped = int(math.ceil(u_ratio - 1e-9) * upper_tick)
         elif mode == "down":
-            snapped = int(math.floor(snapped / upper_tick) * upper_tick)
+            snapped = int(math.floor(u_ratio + 1e-9) * upper_tick)
         else:
-            snapped = int(round(snapped / upper_tick) * upper_tick)
+            snapped = int(round(u_ratio) * upper_tick)
     return max(1, snapped)
 
 
@@ -100,3 +102,14 @@ def ticks_between(low_price: float, high_price: float) -> int:
         curr = next_tick_up(curr, 1)
         count += 1
     return count
+
+
+def calc_price_limits(prev_close: float) -> tuple[int, int]:
+    """KRX ±30% 상한가/하한가 계산 (기준가 ± floor_tick(기준가*0.30) 후 유효 호가 보정)."""
+    base = round_to_tick(prev_close, mode="nearest")
+    if base <= 0:
+        return (0, 0)
+    delta = round_to_tick(base * 0.30, mode="down")
+    upper = round_to_tick(base + delta, mode="down")
+    lower = max(1, round_to_tick(base - delta, mode="up"))
+    return (lower, upper)

@@ -32,6 +32,57 @@ _TRACK_SHORT_SUFFIX = {
 }
 
 
+def _evaluate_candidate_tracks(
+    df_ind,
+    supply: dict[str, Any],
+    adaptive_params: dict[str, Any] | None = None,
+    promoted_track_d: list[str] | None = None,
+    dna_formula: dict[str, Any] | None = None,
+    allow_floor_reversal: bool = False,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """우선순위 Track A -> B -> C -> E -> D 전 트랙을 평가해 통과 후보 목록 전체와 진단 목록을 반환."""
+    adaptive = adaptive_params or {}
+    disabled = {str(t).upper() for t in (adaptive.get("disabled_tracks") or [])}
+    dry_max = adaptive.get("track_a_dry_vol_ratio_max")
+
+    passed_list: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
+    if allow_floor_reversal:
+        if "TRACK_E_SFP" not in disabled:
+            res_e = evaluate_track_e(df_ind, supply)
+            diagnostics.append(res_e)
+            if res_e["passed"]:
+                passed_list.append(res_e)
+        return passed_list, diagnostics
+
+    if "TRACK_A_VCP" not in disabled:
+        res_a = evaluate_track_a(df_ind, supply, dry_vol_ratio_max=dry_max)
+        diagnostics.append(res_a)
+        if res_a["passed"]:
+            passed_list.append(res_a)
+    if "TRACK_B_PULLBACK" not in disabled:
+        res_b = evaluate_track_b(df_ind, supply)
+        diagnostics.append(res_b)
+        if res_b["passed"]:
+            passed_list.append(res_b)
+    if "TRACK_C_TURNAROUND" not in disabled:
+        res_c = evaluate_track_c(df_ind, supply)
+        diagnostics.append(res_c)
+        if res_c["passed"]:
+            passed_list.append(res_c)
+    if "TRACK_E_SFP" not in disabled:
+        res_e = evaluate_track_e(df_ind, supply)
+        diagnostics.append(res_e)
+        if res_e["passed"]:
+            passed_list.append(res_e)
+    if "TRACK_D" not in disabled and (promoted_track_d or (dna_formula and dna_formula.get("enabled"))):
+        res_d = evaluate_track_d(df_ind, supply, promoted_patterns=promoted_track_d, dna_formula=dna_formula)
+        diagnostics.append(res_d)
+        if res_d["passed"]:
+            passed_list.append(res_d)
+    return passed_list, diagnostics
+
+
 def _evaluate_priority_tracks(
     df_ind,
     supply: dict[str, Any],
@@ -41,45 +92,15 @@ def _evaluate_priority_tracks(
     allow_floor_reversal: bool = False,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """우선순위 Track A -> B -> C -> E -> D 순서대로 평가해 첫 통과 트랙 반환."""
-    adaptive = adaptive_params or {}
-    disabled = {str(t).upper() for t in (adaptive.get("disabled_tracks") or [])}
-    dry_max = adaptive.get("track_a_dry_vol_ratio_max")
-
-    diagnostics: list[dict[str, Any]] = []
-    if allow_floor_reversal:
-        if "TRACK_E_SFP" not in disabled:
-            res_e = evaluate_track_e(df_ind, supply)
-            diagnostics.append(res_e)
-            if res_e["passed"]:
-                return res_e, diagnostics
-        return None, diagnostics
-
-    if "TRACK_A_VCP" not in disabled:
-        res_a = evaluate_track_a(df_ind, supply, dry_vol_ratio_max=dry_max)
-        diagnostics.append(res_a)
-        if res_a["passed"]:
-            return res_a, diagnostics
-    if "TRACK_B_PULLBACK" not in disabled:
-        res_b = evaluate_track_b(df_ind, supply)
-        diagnostics.append(res_b)
-        if res_b["passed"]:
-            return res_b, diagnostics
-    if "TRACK_C_TURNAROUND" not in disabled:
-        res_c = evaluate_track_c(df_ind, supply)
-        diagnostics.append(res_c)
-        if res_c["passed"]:
-            return res_c, diagnostics
-    if "TRACK_E_SFP" not in disabled:
-        res_e = evaluate_track_e(df_ind, supply)
-        diagnostics.append(res_e)
-        if res_e["passed"]:
-            return res_e, diagnostics
-    if promoted_track_d or (dna_formula and dna_formula.get("enabled")):
-        res_d = evaluate_track_d(df_ind, supply, promoted_patterns=promoted_track_d, dna_formula=dna_formula)
-        diagnostics.append(res_d)
-        if res_d["passed"]:
-            return res_d, diagnostics
-    return None, diagnostics
+    passed_list, diagnostics = _evaluate_candidate_tracks(
+        df_ind,
+        supply,
+        adaptive_params=adaptive_params,
+        promoted_track_d=promoted_track_d,
+        dna_formula=dna_formula,
+        allow_floor_reversal=allow_floor_reversal,
+    )
+    return (passed_list[0] if passed_list else None), diagnostics
 
 
 def _build_signal_record(
@@ -366,9 +387,18 @@ def run_scan(
             if str(df_raw["date"].iloc[-1]) == signal_date and live_price > 0:
                 last_i = df_raw.index[-1]
                 df_raw.loc[last_i, "close"] = live_price
-                df_raw.loc[last_i, "high"] = max(float(df_raw.loc[last_i, "high"]), live_price)
-                low_curr = float(df_raw.loc[last_i, "low"])
-                df_raw.loc[last_i, "low"] = min(low_curr, live_price) if low_curr > 0 else live_price
+                s_open = float(safety.get("open") or 0.0)
+                s_high = float(safety.get("high") or 0.0)
+                s_low = float(safety.get("low") or 0.0)
+                s_vol = float(safety.get("volume") or 0.0)
+                if s_open > 0:
+                    df_raw.loc[last_i, "open"] = s_open
+                df_raw.loc[last_i, "high"] = max(float(df_raw.loc[last_i, "high"]), live_price, s_high)
+                low_candidates = [v for v in (float(df_raw.loc[last_i, "low"]), live_price, s_low) if v > 0]
+                if low_candidates:
+                    df_raw.loc[last_i, "low"] = min(low_candidates)
+                if s_vol > 0:
+                    df_raw.loc[last_i, "volume"] = max(float(df_raw.loc[last_i, "volume"]), s_vol)
                 if live_tval > 0:
                     df_raw.loc[last_i, "amount"] = live_tval
         else:
@@ -406,7 +436,7 @@ def run_scan(
             return {"outcome": "gate_rejected"}
 
         supply = provider.get_investor_supply(code, days=settings.supply_days)
-        passed_track, track_diags = _evaluate_priority_tracks(
+        passed_tracks, track_diags = _evaluate_candidate_tracks(
             df_ind,
             supply,
             adaptive_params=adaptive,
@@ -414,9 +444,11 @@ def run_scan(
             dna_formula=dynamic_dna_formula,
             allow_floor_reversal=rs_only_failed,
         )
-        if rs_only_failed and (passed_track is None or passed_track["track"] != "TRACK_E_SFP"):
-            return {"outcome": "gate_rejected"}
-        if passed_track is None:
+        if rs_only_failed:
+            passed_tracks = [t for t in passed_tracks if t["track"] == "TRACK_E_SFP"]
+            if not passed_tracks:
+                return {"outcome": "gate_rejected"}
+        if not passed_tracks:
             best_diag = max(
                 track_diags,
                 key=lambda d: (
@@ -440,99 +472,118 @@ def run_scan(
                 }
             return {"outcome": "strategy_rejected", "near_miss": near_item}
 
-        weekly_mtf = evaluate_weekly_mtf(df_ind, track=passed_track["track"])
-        if not weekly_mtf.get("allow", True):
-            return {
-                "outcome": "strategy_rejected",
-                "near_miss": {
-                    "code": code,
-                    "name": name,
-                    "market": item_market,
-                    "price": int(round(entry_price)),
-                    "chg_pct": gate_res["metrics"]["chg_pct"],
-                    "track": passed_track.get("track_label") or passed_track["track"],
-                    "passed_count": int(passed_track.get("passed_count", 0)),
-                    "total_checks": int(passed_track.get("total_checks", 1)),
-                    "reasons": [f"주봉 MTF 차단: {weekly_mtf.get('block_reason') or '주봉 과열/급락'}"],
-                },
-            }
-
-        tr_group = "TRACK_D" if passed_track["track"].startswith("TRACK_D") else passed_track["track"]
+        # 동시 통과 트랙 전수 검증 (1순위 트랙이 주봉/독성/R:R 탈락 시 차선 유효 트랙 자동 폴백)
         ppo_1d_val = float(df_ind["ppo"].iloc[-1]) if "ppo" in df_ind.columns else 0.0
         turn_mc_pct = float(gate_res["metrics"].get("turn_mc_pct") or 0.0)
-        if (
-            tr_group == "TRACK_D"
-            and ppo_1d_val < 0.0
-            and marcap > 0
-            and turn_mc_pct < 0.8
-        ):
-            return {
-                "outcome": "strategy_rejected",
-                "near_miss": {
-                    "code": code,
-                    "name": name,
-                    "market": item_market,
-                    "price": int(round(entry_price)),
-                    "chg_pct": gate_res["metrics"]["chg_pct"],
-                    "track": passed_track.get("track_label") or passed_track["track"],
-                    "passed_count": int(passed_track.get("passed_count", 0)),
-                    "total_checks": int(passed_track.get("total_checks", 1)),
-                    "reasons": [
-                        f"Track D 이중 약체 제외 (일봉PPO {ppo_1d_val:+.2f}% < 0 & 시총회전율 {turn_mc_pct:.2f}% < 0.8%)"
-                    ],
-                },
-            }
-
-        toxic_key = f"{tr_group}|{gate_res['market_regime']}"
-        toxic_meta = toxic_patterns.get(toxic_key) or toxic_patterns.get(tr_group)
-        if toxic_meta and toxic_meta.get("blocked"):
-            return {
-                "outcome": "strategy_rejected",
-                "near_miss": {
-                    "code": code,
-                    "name": name,
-                    "market": item_market,
-                    "price": int(round(entry_price)),
-                    "chg_pct": gate_res["metrics"]["chg_pct"],
-                    "track": passed_track.get("track_label") or passed_track["track"],
-                    "passed_count": int(passed_track.get("passed_count", 0)),
-                    "total_checks": int(passed_track.get("total_checks", 1)),
-                    "reasons": [f"베이지안 독성패턴 차단 ({toxic_meta.get('reason') or toxic_key})"],
-                },
-            }
-
-        t_risk_mult = float((adaptive.get("track_risk_mult") or {}).get(tr_group, 1.0))
         base_min_rr = float(adaptive.get("min_projected_rr", settings.min_projected_rr))
-        if gate_res["market_regime"] == "WEAK":
-            eff_min_rr = max(base_min_rr, float(adaptive.get("weak_regime_min_rr", settings.weak_regime_min_rr)))
-            eff_risk_mult = t_risk_mult * float(adaptive.get("weak_regime_risk_mult", 1.0))
-        else:
-            eff_min_rr = base_min_rr
-            eff_risk_mult = t_risk_mult
 
-        rr_res = evaluate_rr_geometry(
-            df=df_ind,
-            entry_price=entry_price,
-            invalidation_raw=float(passed_track["invalidation_raw"]),
-            track=passed_track["track"],
-            impulse_start_idx=(passed_track.get("metrics") or {}).get("anchor_idx"),
-            min_rr_override=eff_min_rr,
-            risk_mult=eff_risk_mult,
-        )
-        if not rr_res["passed"]:
-            return {
-                "outcome": "rr_rejected",
-                "rr_rejection": {
-                    "code": code,
-                    "name": name,
-                    "market": item_market,
-                    "track": passed_track["track"],
-                    "reason": rr_res["reject_reason"],
-                    "risk_pct": rr_res["risk_pct"],
-                    "clear_upside_pct": rr_res["clear_upside_pct"],
-                    "projected_rr": rr_res["projected_rr"],
-                },
-            }
+        selected_track: dict[str, Any] | None = None
+        selected_weekly_mtf: dict[str, Any] | None = None
+        selected_rr: dict[str, Any] | None = None
+        last_reject_resp: dict[str, Any] | None = None
+
+        for cand_track in passed_tracks:
+            wk_mtf = evaluate_weekly_mtf(df_ind, track=cand_track["track"])
+            if not wk_mtf.get("allow", True):
+                last_reject_resp = last_reject_resp or {
+                    "outcome": "strategy_rejected",
+                    "near_miss": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "price": int(round(entry_price)),
+                        "chg_pct": gate_res["metrics"]["chg_pct"],
+                        "track": cand_track.get("track_label") or cand_track["track"],
+                        "passed_count": int(cand_track.get("passed_count", 0)),
+                        "total_checks": int(cand_track.get("total_checks", 1)),
+                        "reasons": [f"주봉 MTF 차단: {wk_mtf.get('block_reason') or '주봉 과열/급락'}"],
+                    },
+                }
+                continue
+
+            tr_group = "TRACK_D" if cand_track["track"].startswith("TRACK_D") else cand_track["track"]
+            if tr_group == "TRACK_D" and ppo_1d_val < 0.0 and marcap > 0 and turn_mc_pct < 0.8:
+                last_reject_resp = last_reject_resp or {
+                    "outcome": "strategy_rejected",
+                    "near_miss": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "price": int(round(entry_price)),
+                        "chg_pct": gate_res["metrics"]["chg_pct"],
+                        "track": cand_track.get("track_label") or cand_track["track"],
+                        "passed_count": int(cand_track.get("passed_count", 0)),
+                        "total_checks": int(cand_track.get("total_checks", 1)),
+                        "reasons": [
+                            f"Track D 이중 약체 제외 (일봉PPO {ppo_1d_val:+.2f}% < 0 & 시총회전율 {turn_mc_pct:.2f}% < 0.8%)"
+                        ],
+                    },
+                }
+                continue
+
+            toxic_key = f"{tr_group}|{gate_res['market_regime']}"
+            toxic_meta = toxic_patterns.get(toxic_key) or toxic_patterns.get(tr_group)
+            if toxic_meta and toxic_meta.get("blocked"):
+                last_reject_resp = last_reject_resp or {
+                    "outcome": "strategy_rejected",
+                    "near_miss": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "price": int(round(entry_price)),
+                        "chg_pct": gate_res["metrics"]["chg_pct"],
+                        "track": cand_track.get("track_label") or cand_track["track"],
+                        "passed_count": int(cand_track.get("passed_count", 0)),
+                        "total_checks": int(cand_track.get("total_checks", 1)),
+                        "reasons": [f"베이지안 독성패턴 차단 ({toxic_meta.get('reason') or toxic_key})"],
+                    },
+                }
+                continue
+
+            t_risk_mult = float((adaptive.get("track_risk_mult") or {}).get(tr_group, 1.0))
+            if gate_res["market_regime"] == "WEAK":
+                eff_min_rr = max(base_min_rr, float(adaptive.get("weak_regime_min_rr", settings.weak_regime_min_rr)))
+                eff_risk_mult = t_risk_mult * float(adaptive.get("weak_regime_risk_mult", 1.0))
+            else:
+                eff_min_rr = base_min_rr
+                eff_risk_mult = t_risk_mult
+
+            rr_cand = evaluate_rr_geometry(
+                df=df_ind,
+                entry_price=entry_price,
+                invalidation_raw=float(cand_track["invalidation_raw"]),
+                track=cand_track["track"],
+                impulse_start_idx=(cand_track.get("metrics") or {}).get("anchor_idx"),
+                min_rr_override=eff_min_rr,
+                risk_mult=eff_risk_mult,
+            )
+            if not rr_cand["passed"]:
+                last_reject_resp = {
+                    "outcome": "rr_rejected",
+                    "rr_rejection": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "track": cand_track["track"],
+                        "reason": rr_cand["reject_reason"],
+                        "risk_pct": rr_cand["risk_pct"],
+                        "clear_upside_pct": rr_cand["clear_upside_pct"],
+                        "projected_rr": rr_cand["projected_rr"],
+                    },
+                }
+                continue
+
+            selected_track = cand_track
+            selected_weekly_mtf = wk_mtf
+            selected_rr = rr_cand
+            break
+
+        if selected_track is None or selected_weekly_mtf is None or selected_rr is None:
+            return last_reject_resp or {"outcome": "strategy_rejected", "near_miss": None}
+
+        passed_track = selected_track
+        weekly_mtf = selected_weekly_mtf
+        rr_res = selected_rr
 
         session_info: dict[str, Any] = {
             "session": session_type,
@@ -580,7 +631,16 @@ def run_scan(
         if session_type in {"REGULAR", "AFTERMARKET"}:
             target_hhmmss = eff_now.strftime("%H%M%S") if session_type == "REGULAR" else "153000"
             df_1m = provider.get_intraday_ohlcv(code, target_hhmmss=target_hhmmss, max_pages=3)
-            intraday_res = evaluate_intraday_confirmation(df_1m)
+            # KIS 실시간 누적 대금/거래량 및 전일 고가가 있으면 90분 슬라이스 대신 전일 실제 VWAP·고점 전달
+            s_vol = float(safety.get("volume") or 0.0)
+            s_tval = float(safety.get("trading_val") or 0.0)
+            full_vwap = (s_tval / s_vol) if (s_vol > 0 and s_tval > 0) else None
+            full_high = float(safety.get("high") or 0.0) or None
+            intraday_res = evaluate_intraday_confirmation(
+                df_1m,
+                full_day_vwap=full_vwap,
+                full_day_high=full_high,
+            )
             if not intraday_res.get("passed", True):
                 return {
                     "outcome": "rr_rejected",

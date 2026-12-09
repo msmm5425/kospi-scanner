@@ -175,13 +175,14 @@ class _WalkForwardSliceProvider(MarketDataProvider):
             close_p = float(last["close"])
             chg = ((close_p - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
             tval = float(last.get("amount") or (close_p * float(last["volume"])))
-            if close_p <= 0 or tval < settings.top20_min_trading_val_krw:
+            if close_p <= 0 or tval < settings.top20_min_trading_val_krw or chg < 5.0:
                 continue
             meta = self._universe_meta.get(code) or {}
             rows.append(
                 {
                     "code": code,
                     "name": meta.get("name", code),
+                    "market": str(meta.get("market") or "KOSPI").upper(),
                     "close": close_p,
                     "chg_pct": round(chg, 2),
                     "trading_val": tval,
@@ -206,9 +207,9 @@ def run_bootstrap_learning(
     store = storage or default_repo
     need_bars = max(185, settings.ohlcv_bars + lookback_days + 15)
 
-    index_df = get_market_index_ohlcv(provider, bars=min(200, need_bars), market="KOSPI")
+    index_df = get_market_index_ohlcv(provider, bars=need_bars, market="KOSPI")
     kosdaq_index_df = (
-        get_market_index_ohlcv(provider, bars=min(200, need_bars), market="KOSDAQ")
+        get_market_index_ohlcv(provider, bars=need_bars, market="KOSDAQ")
         if settings.include_kosdaq
         else None
     )
@@ -253,7 +254,7 @@ def run_bootstrap_learning(
             storage=store,
             now_kst=dt_obj,
             dry_run=dry_run,
-            min_trading_val_override=1_500_000_000,
+            min_trading_val_override=None,
             send_notifications=False,
             origin="BOOTSTRAP",
         )

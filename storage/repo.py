@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import shutil
 import tempfile
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,59 @@ from config.settings import (
     TOP20_HISTORY_FILE,
     settings,
 )
+
+logger = logging.getLogger(__name__)
+
+# 공개 저장소 보안: learning_profile.json 디스크에는 절대 임계값 대신 델타만 저장해 Secret 노출 및 섀도잉 차단
+_ADAPTIVE_DELTA_SPEC: dict[str, tuple[str, str, float, float]] = {
+    "max_upper_wick_ratio": ("max_upper_wick_delta", "max_upper_wick_ratio", 0.30, 0.50),
+    "min_projected_rr": ("min_projected_rr_delta", "min_projected_rr", 1.50, 3.20),
+    "weak_regime_min_rr": ("weak_regime_min_rr_delta", "weak_regime_min_rr", 1.80, 3.60),
+    "track_a_dry_vol_ratio_max": ("track_a_dry_vol_ratio_delta", "track_a_dry_vol_ratio_max", 0.65, 0.85),
+}
+_SECRET_ABSOLUTE_ADAPTIVE_KEYS: tuple[str, ...] = (
+    "max_upper_wick_ratio",
+    "max_disparity_20_pct",
+    "min_projected_rr",
+    "weak_regime_min_rr",
+    "track_a_dry_vol_ratio_max",
+)
+
+
+def _clamp_val(val: float, lo: float, hi: float) -> float:
+    return round(max(lo, min(hi, float(val))), 4)
+
+
+def resolve_adaptive_params(raw_adaptive: dict[str, Any] | None) -> dict[str, Any]:
+    """디스크에 저장된 델타(offset)와 현재 런타임 settings.*를 합성해 실전 적응 파라미터를 복원한다."""
+    ap = dict(raw_adaptive or {})
+    for abs_key, (delta_key, setting_attr, lo, hi) in _ADAPTIVE_DELTA_SPEC.items():
+        base_val = float(getattr(settings, setting_attr))
+        eff_lo = max(lo, base_val) if abs_key in ("min_projected_rr", "weak_regime_min_rr") else lo
+        if delta_key in ap and ap[delta_key] is not None:
+            delta = float(ap[delta_key])
+            ap[abs_key] = _clamp_val(base_val + delta, eff_lo, hi)
+        else:
+            ap[delta_key] = 0.0
+            ap[abs_key] = base_val
+    ap["max_disparity_20_pct"] = float(settings.max_disparity_20_pct)
+    return ap
+
+
+def strip_secret_adaptive_params_for_disk(profile: dict[str, Any]) -> dict[str, Any]:
+    """공개 Git 저장용 learning_profile에서 절대 전략 수치를 제거하고 델타만 보존한다."""
+    out = copy.deepcopy(profile)
+    ap = dict(out.get("adaptive_params") or {})
+    for abs_key, (delta_key, setting_attr, _lo, _hi) in _ADAPTIVE_DELTA_SPEC.items():
+        base_val = float(getattr(settings, setting_attr))
+        if abs_key in ap and ap[abs_key] is not None:
+            ap[delta_key] = round(float(ap[abs_key]) - base_val, 4)
+        else:
+            ap.setdefault(delta_key, 0.0)
+    for secret_k in _SECRET_ABSOLUTE_ADAPTIVE_KEYS:
+        ap.pop(secret_k, None)
+    out["adaptive_params"] = ap
+    return out
 
 
 def _default_signals_doc() -> dict[str, Any]:
@@ -48,10 +103,10 @@ def _default_learning_profile() -> dict[str, Any]:
             "effective_winners": 0,
         },
         "adaptive_params": {
-            "max_upper_wick_ratio": settings.max_upper_wick_ratio,
-            "max_disparity_20_pct": settings.max_disparity_20_pct,
-            "min_projected_rr": settings.min_projected_rr,
-            "weak_regime_min_rr": settings.weak_regime_min_rr,
+            "max_upper_wick_delta": 0.0,
+            "min_projected_rr_delta": 0.0,
+            "weak_regime_min_rr_delta": 0.0,
+            "track_a_dry_vol_ratio_delta": 0.0,
             "weak_regime_risk_mult": 1.0,
             "track_risk_mult": {
                 "TRACK_A_VCP": 1.0,
@@ -60,7 +115,6 @@ def _default_learning_profile() -> dict[str, Any]:
                 "TRACK_E_SFP": 1.0,
                 "TRACK_D": 1.0,
             },
-            "track_a_dry_vol_ratio_max": settings.track_a_dry_vol_ratio_max,
             "track_weights": {
                 "TRACK_A_VCP": 1.0,
                 "TRACK_B_PULLBACK": 1.0,
@@ -70,8 +124,10 @@ def _default_learning_profile() -> dict[str, Any]:
             },
             "disabled_tracks": [],
         },
+        "last_tuned_completed_count": 0,
         "promoted_track_d_patterns": [],
         "demoted_track_d_until": {},
+        "demoted_track_d_since": {},
         "dynamic_dna_formula": {"enabled": False, "sample_count": 0, "missed_count": 0},
         "toxic_patterns": {},
         "phase4_policy": {
@@ -149,8 +205,15 @@ class StorageRepo:
                 if isinstance(data, dict):
                     self._read_cache[path] = (sig, data)
                     return copy.deepcopy(data)
-            except Exception:
+            except Exception as exc:
                 self._read_cache.pop(path, None)
+                logger.error("JSON 손상 감지 (%s): %s", path.name, exc)
+                try:
+                    if path.exists() and path.stat().st_size > 0:
+                        corrupt_path = path.with_suffix(f"{path.suffix}.corrupt.{int(time.time())}")
+                        shutil.copy2(path, corrupt_path)
+                except Exception:
+                    pass
                 bak_path = path.with_suffix(path.suffix + ".bak")
                 if bak_path.exists():
                     try:
@@ -194,7 +257,14 @@ class StorageRepo:
                         json.dump(payload, f, ensure_ascii=False, indent=2)
                     f.flush()
                     os.fsync(f.fileno())
-                os.replace(tmp_path, path)
+                for attempt in range(4):
+                    try:
+                        os.replace(tmp_path, path)
+                        break
+                    except PermissionError:
+                        if attempt >= 3:
+                            raise
+                        time.sleep(0.05 * (attempt + 1))
                 new_sig = self._file_sig(path)
                 if new_sig is not None:
                     self._read_cache[path] = (new_sig, copy.deepcopy(payload))
@@ -227,7 +297,7 @@ class StorageRepo:
         ]
 
     @staticmethod
-    def _prune_signals(signals: list[dict[str, Any]], max_signals: int = 500) -> list[dict[str, Any]]:
+    def _prune_signals(signals: list[dict[str, Any]], max_signals: int = 1500) -> list[dict[str, Any]]:
         """ACTIVE 시그널은 전량 보존하고, 완료 시그널이 상한을 초과할 때만 오래된 순으로 경량 정리한다."""
         if len(signals) <= max_signals:
             return signals
@@ -239,6 +309,8 @@ class StorageRepo:
         ]
         completed.sort(key=lambda s: (str(s.get("signal_date", "")), str(s.get("signal_id", ""))))
         keep_completed = max(0, max_signals - len(active))
+        if keep_completed == 0 and completed:
+            keep_completed = min(len(completed), 100)
         kept = completed[-keep_completed:] if keep_completed > 0 else []
         merged = kept + active
         merged.sort(key=lambda s: (str(s.get("signal_date", "")), str(s.get("signal_id", ""))))
@@ -271,11 +343,17 @@ class StorageRepo:
         trading_dates: list[str] | None = None,
         cooldown_days: int = 5,
         signals_cache: list[dict[str, Any]] | None = None,
+        exclude_bootstrap: bool = True,
     ) -> tuple[bool, str]:
         """동일 종목이 최근 cooldown_days 거래일 이내 이미 포착되었는지 확인."""
         norm_code = str(code).zfill(6)
         signals = signals_cache if signals_cache is not None else self.get_signals()
-        same_code = [s for s in signals if str(s.get("code", "")).zfill(6) == norm_code]
+        same_code = [
+            s
+            for s in signals
+            if str(s.get("code", "")).zfill(6) == norm_code
+            and (not exclude_bootstrap or str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP")
+        ]
         if not same_code:
             return False, ""
 
@@ -386,10 +464,13 @@ class StorageRepo:
     # ── learning_profile.json ────────────────────────────────────────────
     def load_learning_profile(self) -> dict[str, Any]:
         loaded = self._read_json(self.learning_path, _default_learning_profile)
-        return _deep_merge_defaults(_default_learning_profile(), loaded)
+        merged = _deep_merge_defaults(_default_learning_profile(), loaded)
+        merged["adaptive_params"] = resolve_adaptive_params(merged.get("adaptive_params"))
+        return merged
 
     def save_learning_profile(self, profile: dict[str, Any]) -> None:
-        self._write_json_atomic(self.learning_path, profile)
+        sanitized = strip_secret_adaptive_params_for_disk(profile)
+        self._write_json_atomic(self.learning_path, sanitized)
 
 
 repo = StorageRepo()

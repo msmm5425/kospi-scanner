@@ -27,7 +27,11 @@ def _evaluate_sr_flip_retest(df: pd.DataFrame, supply: dict[str, Any]) -> dict[s
     close_today = float(row["close"])
     open_today = float(row["open"])
     vol_today = float(row["volume"])
-    vol_ma20_prev = float(row.get("vol_ma20_prev") or row.get("vol_ma20") or 0.0)
+    vol_ma20_prev = (
+        float(row["vol_ma20_prev"])
+        if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
+        else (float(row["vol_ma20"]) if pd.notna(row.get("vol_ma20")) else 0.0)
+    )
     atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
     obv_today = float(row.get("obv") or 0.0)
     obv_6d_ago = float(df["obv"].iloc[-6]) if len(df) >= 6 else obv_today
@@ -47,14 +51,17 @@ def _evaluate_sr_flip_retest(df: pd.DataFrame, supply: dict[str, Any]) -> dict[s
         }
 
     res_high = float(prior_box["high"].max())
-    recent_break_win = df.iloc[-5:-1]
     had_break = False
     breakout_vol = vol_ma20_prev
     breakout_idx = len(df) - 3
-    for idx_pos in range(len(df) - 5, len(df) - 1):
+    for idx_pos in range(len(df) - 5, len(df) - 2):
         bar = df.iloc[idx_pos]
-        if float(bar["high"]) >= res_high * 1.001 and float(bar["close"]) >= float(bar["open"]):
-            vma_b = float(bar.get("vol_ma20_prev") or vol_ma20_prev or 1.0)
+        if float(bar["close"]) >= res_high * 1.001 and float(bar["close"]) >= float(bar["open"]):
+            vma_b = (
+                float(bar["vol_ma20_prev"])
+                if pd.notna(bar.get("vol_ma20_prev")) and float(bar["vol_ma20_prev"]) > 0
+                else (vol_ma20_prev or 1.0)
+            )
             if vma_b > 0 and float(bar["volume"]) >= vma_b * 1.35:
                 had_break = True
                 breakout_vol = max(breakout_vol, float(bar["volume"]))
@@ -64,12 +71,12 @@ def _evaluate_sr_flip_retest(df: pd.DataFrame, supply: dict[str, Any]) -> dict[s
     if not had_break:
         failed.append("최근 저항 돌파봉 부재")
 
-    retest_win = df.iloc[-3:]
+    retest_win = df.iloc[breakout_idx + 1 :] if had_break else df.iloc[-3:]
     touch_low = float(retest_win["low"].min())
     retest_zone_ok = (res_high * 0.985 <= touch_low <= res_high * 1.018) and (res_high * 1.000 <= close_today <= res_high * 1.06)
-    pb_bars = df.iloc[-4:-1]
+    pb_bars = df.iloc[breakout_idx + 1 : -1] if had_break else df.iloc[-4:-1]
     pb_red = pb_bars[pb_bars["close"].astype(float) < pb_bars["open"].astype(float)]
-    max_pb_vol = float(pb_red["volume"].max()) if not pb_red.empty else float(df.iloc[-2]["volume"])
+    max_pb_vol = float(pb_red["volume"].max()) if not pb_red.empty else (float(pb_bars["volume"].max()) if not pb_bars.empty else float(df.iloc[-2]["volume"]))
     dry_ok = breakout_vol > 0 and max_pb_vol <= breakout_vol * 0.80
     if not (retest_zone_ok and dry_ok):
         r_fails = []
@@ -139,11 +146,11 @@ def _desc_trendline_broken(adj_df: pd.DataFrame, close_today: float) -> bool:
     last_adj_idx = n - 1
     if last_adj_idx <= peak_idx:
         return close_today > highs[peak_idx]
-    slope = (highs[last_adj_idx] - highs[peak_idx]) / float(last_adj_idx - peak_idx)
+    slope = max((highs[j] - highs[peak_idx]) / float(j - peak_idx) for j in range(peak_idx + 1, n))
     if slope >= 0:
         return close_today > float(max(highs))
-    projected_line = highs[last_adj_idx] + slope  # 당일(+1 step) 추세선 저항
-    return close_today > max(projected_line, highs[last_adj_idx] * 0.995)
+    projected_line = highs[peak_idx] + slope * float(n - peak_idx)
+    return close_today > max(projected_line, highs[last_adj_idx])
 
 
 def evaluate_track_b(
@@ -222,6 +229,8 @@ def evaluate_track_b(
     anchor_prev_obv = float(df["obv"].iloc[anchor_idx - 1]) if anchor_idx > 0 else anchor_obv
 
     adj_df = df.iloc[anchor_idx + 1 : last_idx]
+    if adj_df.empty:
+        return _evaluate_sr_flip_retest(df, supply)
     failed: list[str] = []
 
     # 2. 건전한 조정 (일시적 -4% 이내 흔들기는 허용하되 기준봉 저가·중심대 및 20MA 위 재회복 필수)
@@ -277,7 +286,7 @@ def evaluate_track_b(
             s_fails.append("3일 수급 순매수 전환 미확인")
         failed.append(" & ".join(s_fails))
 
-    invalidation_raw = min(adj_low_min, anchor_mid)
+    invalidation_raw = min(adj_low_min, float(row["low"]), anchor_mid)
     mode1_res = {
         "track": "TRACK_B_PULLBACK",
         "track_label": "Track B (기준봉 눌림목 재점화)",

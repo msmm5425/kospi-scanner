@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime
 from typing import Any
 
@@ -19,6 +20,16 @@ from strategies.track_e_sfp import evaluate_track_e
 
 logger = logging.getLogger(__name__)
 
+_SECRET_THRESH_RE = re.compile(
+    r"\s*(?:\([^)]*(?:기준|상한|하한|[<>]=?|1:\d)[^)]*\)|[<>]=?\s*(?:\+?[\d.]+%?|1:[\d.]+))"
+)
+
+
+def _redact_public_diagnosis(reason: str) -> str:
+    """공개 top20_history.json 진단 문구에서 비공개 전략 임계값 숫자를 가리고 핵심 원인 라벨만 유지한다."""
+    cleaned = _SECRET_THRESH_RE.sub("", str(reason or ""))
+    return re.sub(r"\s{2,}", " ", cleaned).strip(" ()[]")
+
 
 def _diagnose_why_missed(
     code: str,
@@ -27,9 +38,12 @@ def _diagnose_why_missed(
     marcap_krw: float,
     provider: MarketDataProvider,
     market: str = "KOSPI",
+    adaptive_params: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """D-1 ~ D-3 시점 데이터로 실전 유동성(코스피15억·코스닥30억·회전율)·주봉·전략 기준을 적용해 병목 원인 반환."""
+    adaptive = adaptive_params or {}
     best_candidate: dict[str, Any] | None = None
+    last_close_full = float(df_full["close"].iloc[-1]) if (df_full is not None and not df_full.empty) else 0.0
 
     for d_offset in (1, 2, 3):
         if len(df_full) <= (d_offset + 25):
@@ -46,6 +60,12 @@ def _diagnose_why_missed(
             else index_df
         )
         tval_hist = float(sub_ind.iloc[-1].get("amount") or 0.0)
+        sub_close = float(sub_ind.iloc[-1]["close"])
+        hist_marcap = (
+            marcap_krw * (sub_close / last_close_full)
+            if (marcap_krw > 0 and last_close_full > 0 and sub_close > 0)
+            else marcap_krw
+        )
         try:
             eval_now_kst = datetime.strptime(snap_date[:10], "%Y-%m-%d").replace(hour=15, minute=35, tzinfo=KST)
         except ValueError:
@@ -55,14 +75,23 @@ def _diagnose_why_missed(
             df=sub_ind,
             index_df=idx_slice,
             trading_val=tval_hist,
-            marcap_krw=marcap_krw,
+            marcap_krw=hist_marcap,
             now_kst=eval_now_kst,
             min_trading_val_override=None,
+            max_upper_wick_override=adaptive.get("max_upper_wick_ratio"),
+            max_disparity_override=adaptive.get("max_disparity_20_pct"),
             market=market,
         )
         supply = provider.get_investor_supply(code, days=settings.supply_days, end_date=snap_date)
 
-        evaluators = (evaluate_track_a, evaluate_track_b, evaluate_track_c, evaluate_track_e)
+        dry_max = adaptive.get("track_a_dry_vol_ratio_max")
+        base_min_rr = float(adaptive.get("min_projected_rr", settings.min_projected_rr))
+        evaluators = (
+            lambda d, s: evaluate_track_a(d, s, dry_vol_ratio_max=dry_max),
+            evaluate_track_b,
+            evaluate_track_c,
+            evaluate_track_e,
+        )
         for evaluator in evaluators:
             tr = evaluator(sub_ind, supply)
             failures: list[str] = []
@@ -78,23 +107,36 @@ def _diagnose_why_missed(
                 if not wk_res["allow"]:
                     failures.append(wk_res["block_reason"])
             if tr["passed"] and tr.get("invalidation_raw") is not None:
+                tr_grp = "TRACK_D" if tr["track"].startswith("TRACK_D") else tr["track"]
+                t_rm = float((adaptive.get("track_risk_mult") or {}).get(tr_grp, 1.0))
+                if gate_res["market_regime"] == "WEAK":
+                    eff_rr = max(base_min_rr, float(adaptive.get("weak_regime_min_rr", settings.weak_regime_min_rr)))
+                    eff_rm = t_rm * float(adaptive.get("weak_regime_risk_mult", 1.0))
+                else:
+                    eff_rr = base_min_rr
+                    eff_rm = t_rm
                 rr = evaluate_rr_geometry(
                     df=sub_ind,
                     entry_price=float(sub_ind.iloc[-1]["close"]),
                     invalidation_raw=float(tr["invalidation_raw"]),
                     track=tr["track"],
                     impulse_start_idx=(tr.get("metrics") or {}).get("anchor_idx"),
+                    min_rr_override=eff_rr,
+                    risk_mult=eff_rm,
                 )
                 if not rr["passed"]:
                     failures.extend(rr["failed_reasons"])
 
-            total_items = 7 + tr["total_checks"]
-            fail_cnt = max(1, len(failures))
-            score = (total_items - fail_cnt, -d_offset)
-            summary = (
-                f"D-{d_offset} {tr['track_label'].split('(')[0].strip()} 근접 탈락 "
-                f"[{'; '.join(failures[:2])}]"
-            )
+            redacted_failures = [_redact_public_diagnosis(r) for r in failures]
+            fail_cnt = len(failures)
+            score = (-fail_cnt, -d_offset)
+            if fail_cnt == 0:
+                summary = f"D-{d_offset} {tr['track_label'].split('(')[0].strip()} 정적기준 통과 (쿨다운/안전/분봉 탈락)"
+            else:
+                summary = (
+                    f"D-{d_offset} {tr['track_label'].split('(')[0].strip()} 근접 탈락 "
+                    f"[{'; '.join(redacted_failures[:2])}]"
+                )
 
             cand = {
                 "score": score,
@@ -239,8 +281,9 @@ def _extract_daily_launchpad_dna(
     v_base = float(df_ind["volume"].iloc[max(0, lp_idx - 23):max(1, lp_idx - 5)].mean())
     pre_dry = (v_rec / max(v_base, 1e-8)) if v_base > 0 else 1.0
     pre_rsi = float(prev_row["rsi6"]) if pd.notna(prev_row.get("rsi6")) else 50.0
-    ma20 = float(launch_row["ma20"]) if pd.notna(launch_row.get("ma20")) else close_lp
-    dist_ma20 = ((close_lp - ma20) / max(ma20, 1e-8)) * 100.0
+    prev_close_lp = float(prev_row["close"])
+    ma20_pre = float(prev_row["ma20"]) if pd.notna(prev_row.get("ma20")) else prev_close_lp
+    dist_ma20 = ((prev_close_lp - ma20_pre) / max(ma20_pre, 1e-8)) * 100.0
 
     return {
         "launch_date": str(launch_row.get("date") or ""),
@@ -261,6 +304,8 @@ def analyze_top20(
 ) -> dict[str, Any]:
     """15:50 코스피·코스닥 상승률 TOP 20 역추적(Hit vs Miss) 및 Track D 후보 패턴 큐 누적."""
     store = storage or default_repo
+    lp_profile = store.load_learning_profile()
+    adaptive_params = dict(lp_profile.get("adaptive_params") or {})
     index_df = get_market_index_ohlcv(provider, bars=100, end_date=as_of_date, market="KOSPI")
     trading_dates = index_df["date"].astype(str).tolist() if not index_df.empty else []
     target_date = (
@@ -342,7 +387,15 @@ def analyze_top20(
         mkt_idx_df = index_by_market.get(mkt, index_df)
         try:
             df_full = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
-            diag = _diagnose_why_missed(code, df_full, mkt_idx_df, marcap_krw, provider, market=mkt)
+            diag = _diagnose_why_missed(
+                code,
+                df_full,
+                mkt_idx_df,
+                marcap_krw,
+                provider,
+                market=mkt,
+                adaptive_params=adaptive_params,
+            )
             d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
             supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
             feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)

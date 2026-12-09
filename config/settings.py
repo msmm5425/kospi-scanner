@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import logging
+import math
 import os
 import re
+import urllib.parse
 from dataclasses import dataclass, field
 from datetime import datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
@@ -43,7 +46,7 @@ def get_dynamic_min_trading_val_krw(now_kst: datetime | None = None, market: str
     scale = 2 if is_kosdaq else 1
     if now_kst is None:
         return 1_500_000_000 * scale
-    t = now_kst.timetz().replace(tzinfo=None)
+    t = (now_kst.astimezone(KST) if now_kst.tzinfo is not None else now_kst).time()
     if dt_time(9, 0) <= t < dt_time(10, 30):
         return 500_000_000 * scale
     if dt_time(10, 30) <= t < dt_time(13, 0):
@@ -55,7 +58,7 @@ def classify_market_session(now_kst: datetime | None = None) -> str:
     """KST 시각 기준으로 PREMARKET / REGULAR / AFTERMARKET 장 세션을 판별한다."""
     if now_kst is None:
         return "REGULAR"
-    t = now_kst.timetz().replace(tzinfo=None)
+    t = (now_kst.astimezone(KST) if now_kst.tzinfo is not None else now_kst).time()
     if t < dt_time(9, 0):
         return "PREMARKET"
     if dt_time(9, 0) <= t <= dt_time(15, 30):
@@ -69,8 +72,6 @@ def _default_data_provider() -> str:
         return explicit
     if os.getenv("KIS_APP_KEY", "").strip() and os.getenv("KIS_APP_SECRET", "").strip():
         return "kis"
-    if os.getenv("KB_APP_KEY", "").strip() and os.getenv("KB_APP_SECRET", "").strip():
-        return "kb"
     return "pykrx"
 
 
@@ -113,8 +114,8 @@ class Settings:
     min_turnover_marcap_ratio_pct: float = 1.5      # 공개 중립 기본값 (실전 수치는 KOSPI_STRATEGY_PARAMS_JSON 주입)
     turnover_exception_abs_floor_krw: int = 1_000_000_000  # 공개 중립 기본값 (실전 수치는 Secret 주입)
     excluded_name_keywords: tuple[str, ...] = (
-        "스팩", "SPAC", "리츠", "REIT", "ETF", "ETN", "인버스", "레버리지",
-        "우B", "우C", "우(", "우선주", "선물", "채권", "합성", "TR",
+        "스팩", "SPAC", "기업인수목적", "리츠", "REIT", "인프라", "ETF", "ETN",
+        "인버스", "레버리지", "우B", "우C", "우(", "우선주", "선물", "채권", "합성",
     )
 
     # 공통 관문 임계값 (공개 중립 기본값 — 실전 수치는 GitHub Secret KOSPI_STRATEGY_PARAMS_JSON으로 주입)
@@ -237,10 +238,52 @@ def apply_strategy_params_override(
 
     dst = target or settings
     applied = False
+    _bounds: dict[str, tuple[float, float]] = {
+        "min_turnover_marcap_ratio_pct": (0.1, 20.0),
+        "turnover_exception_abs_floor_krw": (100_000_000, 100_000_000_000),
+        "min_chg_pct": (-5.0, 20.0),
+        "max_chg_pct": (3.0, 29.5),
+        "max_upper_wick_ratio": (0.10, 0.85),
+        "max_disparity_20_pct": (102.0, 160.0),
+        "weak_regime_index_drop_pct": (-10.0, 0.0),
+        "track_a_vcp_ratio_max": (0.20, 1.20),
+        "track_a_dry_vol_ratio_max": (0.20, 1.20),
+        "track_a_breakout_vol_ratio_min": (0.80, 10.0),
+        "track_a_pivot_proximity_min": (0.80, 1.05),
+        "track_a_atr_mult": (0.5, 5.0),
+        "track_a_max_risk_pct": (1.5, 15.0),
+        "track_b_anchor_min_chg_pct": (3.0, 25.0),
+        "track_b_anchor_min_vol_ratio": (1.0, 10.0),
+        "track_b_lookback_min_days": (2, 15),
+        "track_b_lookback_max_days": (5, 45),
+        "track_b_adj_max_vol_vs_anchor": (0.15, 1.0),
+        "track_b_reignite_min_vol_vs_prev": (0.8, 5.0),
+        "track_b_max_risk_pct": (1.5, 15.0),
+        "track_c_max_ratio_to_120h": (0.40, 1.0),
+        "track_c_box_20d_range_max": (0.05, 0.60),
+        "track_c_supply_pos_days_min": (1, 5),
+        "track_c_breakout_vol_ratio_min": (0.80, 10.0),
+        "track_c_max_risk_pct": (1.5, 15.0),
+        "min_clear_upside_pct": (3.0, 30.0),
+        "min_projected_rr": (1.2, 8.0),
+        "weak_regime_min_rr": (1.5, 10.0),
+        "blue_sky_upside_pct": (10.0, 50.0),
+        "heavy_vol_resistance_mult": (1.2, 6.0),
+        "resistance_lookback_days": (30, 300),
+        "cooldown_trading_days": (1, 30),
+        "premarket_max_gap_over_ceiling_pct": (0.0, 10.0),
+    }
     for key, caster in _STRATEGY_PARAM_CASTERS.items():
         if key in data and data[key] is not None:
             try:
-                object.__setattr__(dst, key, caster(data[key]))
+                val = caster(data[key])
+                if isinstance(val, float) and not math.isfinite(val):
+                    continue
+                if key in _bounds:
+                    lo, hi = _bounds[key]
+                    if not (lo <= float(val) <= hi):
+                        continue
+                object.__setattr__(dst, key, val)
                 applied = True
             except Exception:
                 pass
@@ -268,12 +311,19 @@ def export_current_strategy_params_dict(target: Settings | None = None) -> dict[
     return out
 
 
-_LOG_TG_BOT_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]{10,}")
+_LOG_TG_BOT_RE = re.compile(r"(?:bot)?\d{6,12}:[A-Za-z0-9_-]{20,}")
+_LOG_TG_BOT_SHORT_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]{10,}")
 _LOG_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9._-]{12,}", re.IGNORECASE)
+_LOG_JSON_PARAM_RE = re.compile(
+    r"((?:KOSPI_)?STRATEGY_PARAMS_JSON\s*[=:]\s*)\{[^}]*\}",
+    re.IGNORECASE,
+)
+_LOG_GH_PAT_RE = re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")
 _LOG_SECRET_KV_RE = re.compile(
-    r"(KOSPI_STRATEGY_PARAMS_JSON|STRATEGY_PARAMS_JSON|KOSPI_TELEGRAM_TOKEN|KOSPI_TELEGRAM_CHAT_ID|"
-    r"KIS_APP_KEY|KIS_APP_SECRET|KIS_ACCESS_TOKEN|KB_APP_KEY|KB_APP_SECRET|"
-    r"appkey|appsecret|authorization|GH_TOKEN)\s*[=:]\s*\S+",
+    r"""(["']?(?:KOSPI_STRATEGY_PARAMS_JSON|STRATEGY_PARAMS_JSON|KOSPI_TELEGRAM_TOKEN|KOSPI_TELEGRAM_CHAT_ID|"""
+    r"""KIS_APP_KEY|KIS_APP_SECRET|KIS_ACCESS_TOKEN|KB_APP_KEY|KB_APP_SECRET|"""
+    r"""appkey|appsecret|access_token|refresh_token|chat_id|authorization|GH_TOKEN|GITHUB_TOKEN)["']?\s*[=:]\s*)"""
+    r"""(?:["'][^"'\r\n]*["']|\S+)""",
     re.IGNORECASE,
 )
 
@@ -283,9 +333,12 @@ def sanitize_public_log(text: Any) -> str:
     s = str(text or "")
     if not s:
         return ""
-    s = _LOG_TG_BOT_RE.sub("bot***REDACTED***", s)
+    s = _LOG_JSON_PARAM_RE.sub(r"\1***REDACTED***", s)
+    s = _LOG_TG_BOT_SHORT_RE.sub("bot***REDACTED***", s)
+    s = _LOG_TG_BOT_RE.sub("***REDACTED***", s)
     s = _LOG_BEARER_RE.sub(r"\1***REDACTED***", s)
-    s = _LOG_SECRET_KV_RE.sub(r"\1=***REDACTED***", s)
+    s = _LOG_GH_PAT_RE.sub("***REDACTED***", s)
+    s = _LOG_SECRET_KV_RE.sub(r"\1***REDACTED***", s)
     for env_k in (
         "KOSPI_TELEGRAM_TOKEN",
         "KOSPI_TELEGRAM_CHAT_ID",
@@ -296,11 +349,38 @@ def sanitize_public_log(text: Any) -> str:
         "KB_APP_SECRET",
         "KOSPI_STRATEGY_PARAMS_JSON",
         "STRATEGY_PARAMS_JSON",
+        "GH_TOKEN",
+        "GITHUB_TOKEN",
     ):
         v = (os.getenv(env_k) or "").strip()
-        if len(v) >= 6 and v in s:
-            s = s.replace(v, "***REDACTED***")
+        if len(v) >= 6:
+            if v in s:
+                s = s.replace(v, "***REDACTED***")
+            enc_v = urllib.parse.quote(v, safe="")
+            if enc_v != v and enc_v in s:
+                s = s.replace(enc_v, "***REDACTED***")
     return s
+
+
+class _LogRedactingFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            rendered = record.getMessage()
+            redacted = sanitize_public_log(rendered)
+            if redacted != rendered:
+                record.msg = redacted
+                record.args = ()
+        except Exception:
+            pass
+        return True
+
+
+def install_log_redaction_filter() -> None:
+    """루트 로거 핸들러에 민감정보 마스킹 필터를 중복 없이 부착한다."""
+    root = logging.getLogger()
+    for h in root.handlers:
+        if not any(isinstance(f, _LogRedactingFilter) for f in h.filters):
+            h.addFilter(_LogRedactingFilter())
 
 
 apply_strategy_params_override(

@@ -35,6 +35,29 @@ def _parse_num(val: Any) -> float:
         return 0.0
 
 
+def _parse_korean_krw(val: Any, default_unit: float = 1.0) -> float:
+    """네이버 한글 단위 시총/거래대금('432조 8,500억', '1,200백만' 등)을 원 단위로 파싱한다."""
+    if val is None:
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val) * default_unit
+    s = str(val).replace(",", "").strip()
+    if not s or s.upper() == "N/A":
+        return 0.0
+    if any(u in s for u in ("조", "억", "백만")):
+        total = 0.0
+        for unit_ch, mult in (("조", 1e12), ("억", 1e8), ("백만", 1e6)):
+            m = re.search(rf"([\d.]+)\s*{unit_ch}", s)
+            if m:
+                try:
+                    total += float(m.group(1)) * mult
+                except ValueError:
+                    pass
+        if total > 0:
+            return total
+    return _parse_num(s) * default_unit
+
+
 def fetch_naver_market_universe(
     market: str = "KOSPI",
     min_cap: int | None = None,
@@ -74,14 +97,14 @@ def fetch_naver_market_universe(
             stock_end_type = str(row.get("stockEndType") or "").strip().lower()
             if stock_end_type and stock_end_type != "stock":
                 continue
+            stop_info = row.get("tradeStopType")
+            if isinstance(stop_info, dict) and str(stop_info.get("name") or "").upper() not in ("", "TRADING"):
+                continue
             code = str(row.get("itemCode") or row.get("reutersCode") or "").zfill(6)
             name = str(row.get("stockName") or "").strip()
             marcap = _parse_num(row.get("marketValueRaw"))
             if marcap <= 0:
-                # marketValue(억원 단위 표기) 폴백
-                mv_uk = _parse_num(row.get("marketValue"))
-                if mv_uk > 0:
-                    marcap = mv_uk * 1e8
+                marcap = _parse_korean_krw(row.get("marketValue"), default_unit=1e8)
             if marcap > page_max_cap:
                 page_max_cap = marcap
 
@@ -96,9 +119,7 @@ def fetch_naver_market_universe(
             vol = _parse_num(row.get("accumulatedTradingVolumeRaw") or row.get("accumulatedTradingVolume"))
             tval = _parse_num(row.get("accumulatedTradingValueRaw"))
             if tval <= 0:
-                tv_mil = _parse_num(row.get("accumulatedTradingValue"))
-                if tv_mil > 0:
-                    tval = tv_mil * 1_000_000.0
+                tval = _parse_korean_krw(row.get("accumulatedTradingValue"), default_unit=1_000_000.0)
             if tval <= 0 and close_p > 0 and vol > 0:
                 tval = close_p * vol
 
@@ -377,7 +398,7 @@ def fetch_kind_sector_map(session: requests.Session | None = None) -> dict[str, 
             resp = sess.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=12.0)
             if resp.status_code != 200 or not resp.content:
                 continue
-            html_text = resp.content.decode("euc-kr", errors="replace")
+            html_text = resp.content.decode("cp949", errors="replace")
             combined.update(parse_kind_sector_html(html_text))
         except Exception as e:
             logger.debug("KIND sector map (%s) fetch failed: %s", m_type, e)
@@ -394,33 +415,42 @@ def parse_naver_integration_supply(
     if not rows:
         return None
 
-    eff_end = (end_date or "").replace("-", "").strip()
+    eff_end = (end_date or "")[:10].replace("-", "").strip()
     parsed: list[dict[str, Any]] = []
+    intraday_pending = False
     for r in rows:
         dt = str(r.get("bizdate") or "").strip()
         if len(dt) != 8 or not dt.isdigit():
             continue
         if eff_end and dt > eff_end:
             continue
-        frgn = int(round(_parse_num(r.get("foreignerPureBuyQuant"))))
-        orgn = int(round(_parse_num(r.get("organPureBuyQuant"))))
+        raw_f = str(r.get("foreignerPureBuyQuant") or "").strip()
+        raw_o = str(r.get("organPureBuyQuant") or "").strip()
+        if raw_f in ("", "-", "N/A") and raw_o in ("", "-", "N/A"):
+            intraday_pending = True
+            continue
+        frgn = int(round(_parse_num(raw_f)))
+        orgn = int(round(_parse_num(raw_o)))
         parsed.append({"date": dt, "frgn": frgn, "orgn": orgn})
 
     if not parsed:
         return None
 
     parsed.sort(key=lambda x: x["date"])
-    recent = parsed[-max(days, 5) :]
+    eff_days = max(1, int(days))
+    recent = parsed[-max(eff_days, 5) :]
     w3 = recent[-3:]
-    w5 = recent[-days:]
+    w5 = recent[-eff_days:]
+    if eff_end and recent[-1]["date"] != eff_end:
+        intraday_pending = True
     return {
-        "frgn_today": recent[-1]["frgn"],
-        "orgn_today": recent[-1]["orgn"],
+        "frgn_today": 0 if intraday_pending else recent[-1]["frgn"],
+        "orgn_today": 0 if intraday_pending else recent[-1]["orgn"],
         "frgn_3d": sum(x["frgn"] for x in w3),
         "orgn_3d": sum(x["orgn"] for x in w3),
         "total_5d": sum(x["frgn"] + x["orgn"] for x in w5),
         "pos_days_5d": sum(1 for x in w5 if (x["frgn"] + x["orgn"]) > 0),
-        "intraday_pending": False,
+        "intraday_pending": intraday_pending,
         "orgn_series": [x["orgn"] for x in w5],
     }
 

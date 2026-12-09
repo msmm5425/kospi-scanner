@@ -112,6 +112,14 @@ class PyKRXProvider(MarketDataProvider):
         self._ohlcv_cache: dict[tuple[str, str], pd.DataFrame] = {}
         self._index_cache: dict[str, pd.DataFrame] = {}
 
+    def clear_runtime_caches(self) -> None:
+        """세션 전환 또는 장기 루프 갱신 시 일중 시세·날짜 캐시를 초기화한다."""
+        with self._lock:
+            self._resolved_date_cache = None
+            self._snapshot_cache.clear()
+            self._ohlcv_cache.clear()
+            self._index_cache.clear()
+
     def _sleep(self) -> None:
         if self.request_delay_sec > 0:
             time.sleep(self.request_delay_sec)
@@ -371,18 +379,22 @@ class PyKRXProvider(MarketDataProvider):
             "User-Agent": "Mozilla/5.0 (compatible; KOSPI-Swing-Scanner/1.0)",
             "Referer": "https://kind.krx.co.kr/",
         }
+        any_ok = False
         for m in mkt_types:
             for tmpl, label in templates:
                 try:
                     resp = requests.get(tmpl.format(m=m), headers=headers, timeout=4.0)
                     if resp.status_code == 200 and resp.text:
-                        for code in re.findall(r"companysummary_open\(['\"](\d{6})['\"]\)", resp.text):
+                        any_ok = True
+                        for code in re.findall(r"companysummary_open\(['\"]([0-9A-Z]{6})['\"]\)", resp.text):
                             risk_map.setdefault(code, label)
                 except Exception:
                     continue
 
         with self._lock:
-            self._risk_codes_cache = (now, risk_map)
+            # 전체 요청 실패 시 빈 맵을 1시간 캐싱하지 않고 60초 뒤 재시도 허용
+            cache_ts = now if any_ok else (now - 3540.0)
+            self._risk_codes_cache = (cache_ts, risk_map)
         return risk_map
 
     def get_universe(
@@ -514,19 +526,17 @@ class PyKRXProvider(MarketDataProvider):
 
         raw_df = pd.DataFrame()
         if pykrx_stock is not None:
-            for adj in (True, False):
-                try:
-                    raw_df = pykrx_stock.get_market_ohlcv_by_date(
-                        start_dt.strftime("%Y%m%d"),
-                        end_dt.strftime("%Y%m%d"),
-                        norm_code,
-                        adjusted=adj,
-                    )
-                    self._sleep()
-                    if raw_df is not None and not raw_df.empty:
-                        break
-                except Exception as e:
-                    logger.debug("pykrx OHLCV (%s, adj=%s) failed: %s", norm_code, adj, e)
+            # 수정주가(adjusted=True)만 허용 — 비수정 주가 폴백 시 액면분할·증자 절벽 왜곡 방지
+            try:
+                raw_df = pykrx_stock.get_market_ohlcv_by_date(
+                    start_dt.strftime("%Y%m%d"),
+                    end_dt.strftime("%Y%m%d"),
+                    norm_code,
+                    adjusted=True,
+                )
+                self._sleep()
+            except Exception as e:
+                logger.debug("pykrx OHLCV (%s, adj=True) failed: %s", norm_code, e)
 
         if (raw_df is None or raw_df.empty) and fdr is not None:
             try:

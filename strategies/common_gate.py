@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Any
 
 import pandas as pd
@@ -21,10 +22,26 @@ def evaluate_market_regime(index_df: pd.DataFrame, market: str = "KOSPI") -> dic
             "reason": "지수 데이터 없음(기본 NORMAL)",
         }
 
-    closes = pd.to_numeric(index_df["close"], errors="coerce").dropna()
-    chgs = pd.to_numeric(index_df["chg_pct"], errors="coerce").fillna(0.0)
-    last_close = float(closes.iloc[-1]) if not closes.empty else 0.0
-    last_chg = float(chgs.iloc[-1]) if not chgs.empty else 0.0
+    idx_work = index_df.copy()
+    if "date" in idx_work.columns:
+        idx_work = idx_work.sort_values("date")
+    idx_work["_close"] = pd.to_numeric(idx_work["close"], errors="coerce")
+    idx_work = idx_work.dropna(subset=["_close"])
+    if idx_work.empty:
+        return {
+            "market_regime": "NORMAL",
+            "kospi_close": 0.0,
+            "kospi_ma20": 0.0,
+            "kospi_chg_pct": 0.0,
+            "reason": "지수 종가 데이터 없음(기본 NORMAL)",
+        }
+    closes = idx_work["_close"]
+    if "chg_pct" in idx_work.columns:
+        chgs = pd.to_numeric(idx_work["chg_pct"], errors="coerce").fillna(0.0)
+    else:
+        chgs = (closes.pct_change().fillna(0.0) * 100.0)
+    last_close = float(closes.iloc[-1])
+    last_chg = float(chgs.iloc[-1])
     ma20 = float(closes.tail(20).mean()) if len(closes) >= 20 else float(closes.mean())
 
     reasons: list[str] = []
@@ -83,23 +100,30 @@ def evaluate_common_gate(
         }
 
     row = df.iloc[-1]
-    open_p = float(row["open"])
-    close_p = float(row["close"])
-    chg_pct = float(row.get("chg_pct", 0.0))
-    wick_ratio = float(row.get("upper_wick_ratio", 0.0))
+    open_p = float(row["open"]) if pd.notna(row.get("open")) else 0.0
+    close_p = float(row["close"]) if pd.notna(row.get("close")) else 0.0
+    chg_raw = row.get("chg_pct", 0.0)
+    chg_pct = float(chg_raw) if pd.notna(chg_raw) and math.isfinite(float(chg_raw)) else -99.0
+    wick_raw = row.get("upper_wick_ratio", 0.0)
+    wick_ratio = float(wick_raw) if pd.notna(wick_raw) and math.isfinite(float(wick_raw)) else 1.0
     disp_20 = float(row.get("disparity_20", 0.0)) if pd.notna(row.get("disparity_20")) else 0.0
-    eff_tval = float(trading_val if trading_val > 0 else row.get("amount", 0.0))
+    eff_tval = float(trading_val if trading_val > 0 else (row.get("amount", 0.0) or 0.0))
+    if eff_tval <= 0 and close_p > 0 and pd.notna(row.get("volume")):
+        eff_tval = close_p * float(row["volume"])
 
     rs_info = compute_relative_strength(df, index_df)
+    rs_available = bool(rs_info.get("rs_available", True))
     rs_20 = float(rs_info["rs_20d"])
     rs_60 = float(rs_info["rs_60d"])
 
     failed: list[str] = []
     turn_mc_pct = round((eff_tval / marcap_krw) * 100.0, 2) if marcap_krw > 0 else 0.0
+    tval_scale = min_tval / 1_500_000_000.0
+    eff_turnover_floor = settings.turnover_exception_abs_floor_krw * tval_scale
     turnover_override_ok = (
         min_trading_val_override is None
         and marcap_krw > 0
-        and eff_tval >= settings.turnover_exception_abs_floor_krw
+        and eff_tval >= eff_turnover_floor
         and turn_mc_pct >= settings.min_turnover_marcap_ratio_pct
     )
     if eff_tval < min_tval and not turnover_override_ok:
@@ -114,7 +138,7 @@ def evaluate_common_gate(
         failed.append(f"윗꼬리 과다 ({wick_ratio:.2f} > {max_wick:.2f})")
     if disp_20 <= 0 or disp_20 > max_disp:
         failed.append(f"20일선 이격 과열 ({disp_20:.1f}% > {max_disp:.0f}%)")
-    if rs_20 <= 0.0 and rs_60 <= 0.0:
+    if rs_available and rs_20 <= 0.0 and rs_60 <= 0.0:
         failed.append(f"상대강도 열위 (RS20 {rs_20:+.1f}%, RS60 {rs_60:+.1f}%)")
 
     vol_ma20_ref = float(row["vol_ma20_prev"]) if pd.notna(row.get("vol_ma20_prev")) and row.get("vol_ma20_prev", 0) > 0 else float(row.get("vol_ma20") or 0.0)

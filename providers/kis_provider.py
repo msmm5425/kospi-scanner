@@ -62,7 +62,14 @@ def _default_token_cache_file() -> Path:
         return Path(tempfile.gettempdir()) / "kospi_scanner_kis_token.json"
 
 
-def _derive_cache_key(app_key: str, app_secret: str) -> bytes:
+def _derive_cache_keys(app_key: str, app_secret: str) -> tuple[bytes, bytes]:
+    master = hashlib.sha256(f"kis-tok-v2:{app_key}:{app_secret}".encode("utf-8")).digest()
+    enc_key = hashlib.sha256(b"enc:" + master).digest()
+    mac_key = hashlib.sha256(b"mac:" + master).digest()
+    return enc_key, mac_key
+
+
+def _derive_legacy_v1_key(app_key: str, app_secret: str) -> bytes:
     seed = f"kis-tok-v1:{app_key}:{app_secret}".encode("utf-8")
     return hashlib.sha256(seed).digest()
 
@@ -82,14 +89,14 @@ def _encrypt_token_record(record: dict[str, Any], app_key: str, app_secret: str)
     raw = json.dumps(record, ensure_ascii=False).encode("utf-8")
     if not app_secret:
         return raw.decode("utf-8")
-    key = _derive_cache_key(app_key, app_secret)
+    enc_key, mac_key = _derive_cache_keys(app_key, app_secret)
     salt = os.urandom(16)
-    stream = _keystream(key, salt, len(raw))
+    stream = _keystream(enc_key, salt, len(raw))
     ct = bytes(a ^ b for a, b in zip(raw, stream))
-    mac = hmac.new(key, salt + ct, hashlib.sha256).hexdigest()
+    mac = hmac.new(mac_key, b"v2:" + salt + ct, hashlib.sha256).hexdigest()
     return json.dumps(
         {
-            "v": 1,
+            "v": 2,
             "enc": True,
             "salt": salt.hex(),
             "ct": base64.b64encode(ct).decode("ascii"),
@@ -106,17 +113,23 @@ def _decrypt_token_record(text: str, app_key: str, app_secret: str) -> dict[str,
     if not isinstance(data, dict):
         return None
     if not data.get("enc"):
-        return data
+        # 시크릿이 설정된 환경에서는 평문 다운그레이드 캐시 거부
+        return None if app_secret else data
     if not app_secret:
         return None
     try:
-        key = _derive_cache_key(app_key, app_secret)
+        ver = int(data.get("v") or 1)
         salt = bytes.fromhex(str(data["salt"]))
         ct = base64.b64decode(str(data["ct"]))
-        expected_mac = hmac.new(key, salt + ct, hashlib.sha256).hexdigest()
+        if ver >= 2:
+            enc_key, mac_key = _derive_cache_keys(app_key, app_secret)
+            expected_mac = hmac.new(mac_key, b"v2:" + salt + ct, hashlib.sha256).hexdigest()
+        else:
+            enc_key = _derive_legacy_v1_key(app_key, app_secret)
+            expected_mac = hmac.new(enc_key, salt + ct, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(expected_mac, str(data.get("mac") or "")):
             return None
-        stream = _keystream(key, salt, len(ct))
+        stream = _keystream(enc_key, salt, len(ct))
         plain = bytes(a ^ b for a, b in zip(ct, stream))
         parsed = json.loads(plain.decode("utf-8"))
         return parsed if isinstance(parsed, dict) else None
@@ -149,6 +162,7 @@ class KISProvider(MarketDataProvider):
         self._token: str = ""
         self._token_expire_ts: float = 0.0
         self._token_issued_date_kst: str = ""
+        self._invalid_env_tokens: set[str] = set()
         self._token_cache_file = _default_token_cache_file()
         self._legacy_token_cache_file = Path(tempfile.gettempdir()) / "kospi_scanner_kis_token.json"
         self._universe_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
@@ -233,22 +247,28 @@ class KISProvider(MarketDataProvider):
 
     def _save_cached_token_record(self, record: dict[str, Any]) -> None:
         serialized = _encrypt_token_record(record, self.app_key, self.app_secret)
-        targets = [self._token_cache_file]
-        if (
-            self._legacy_token_cache_file != self._token_cache_file
-            and not os.getenv("KIS_TOKEN_CACHE_PATH", "").strip()
-        ):
-            targets.append(self._legacy_token_cache_file)
-        for path in targets:
+        path = self._token_cache_file
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(prefix=".kis_tok.", suffix=".tmp", dir=str(path.parent))
+            tmp_path = Path(tmp_name)
             try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(serialized, encoding="utf-8")
                 try:
-                    os.chmod(path, 0o600)
+                    os.chmod(tmp_path, 0o600)
                 except OSError:
                     pass
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(serialized)
+                    f.flush()
+                os.replace(tmp_path, path)
             except Exception:
-                pass
+                if tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except Exception:
+                        pass
+        except Exception:
+            pass
 
     def ensure_daily_token(
         self,
@@ -261,20 +281,10 @@ class KISProvider(MarketDataProvider):
         now = time.time()
         today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
 
-        env_tok = os.getenv("KIS_ACCESS_TOKEN", "").strip()
-        if env_tok and not force_refresh:
-            return {
-                "access_token": env_tok,
-                "source": "env",
-                "remaining_sec": 86400.0,
-                "issued_date_kst": today_kst,
-            }
-
         with self._lock:
             if not force_refresh and self._token:
                 rem = self._token_expire_ts - now
-                same_day_valid = self._token_issued_date_kst == today_kst and rem > 120.0
-                if rem > min_ttl_sec or same_day_valid:
+                if rem > min_ttl_sec:
                     return {
                         "access_token": self._token,
                         "source": "memory",
@@ -282,14 +292,24 @@ class KISProvider(MarketDataProvider):
                         "issued_date_kst": self._token_issued_date_kst,
                     }
 
+            env_tok = os.getenv("KIS_ACCESS_TOKEN", "").strip()
+            if env_tok and not force_refresh and env_tok not in self._invalid_env_tokens:
+                return {
+                    "access_token": env_tok,
+                    "source": "env",
+                    "remaining_sec": 86400.0,
+                    "issued_date_kst": today_kst,
+                }
+            if force_refresh and env_tok:
+                self._invalid_env_tokens.add(env_tok)
+
             if not force_refresh:
                 cached = self._load_cached_token_record()
                 if cached:
                     exp_ts = float(cached.get("expire_ts", 0.0))
                     rem = exp_ts - now
                     issued_dt = str(cached.get("issued_date_kst") or "")
-                    same_day_valid = issued_dt == today_kst and rem > 120.0
-                    if rem > min_ttl_sec or same_day_valid:
+                    if rem > min_ttl_sec:
                         self._token = str(cached["access_token"])
                         self._token_expire_ts = exp_ts
                         self._token_issued_date_kst = issued_dt or today_kst
@@ -545,15 +565,20 @@ class KISProvider(MarketDataProvider):
         high_p = _safe_num(out.get("stck_hgpr"))
         low_p = _safe_num(out.get("stck_lwpr"))
         chg_pct = _safe_num(out.get("prdy_ctrt"))
+        vol = _safe_num(out.get("acml_vol"))
         trading_val = _safe_num(out.get("acml_tr_pbmn"))
 
         reasons: list[str] = []
-        if str(out.get("mang_issu_yn", "N")).upper() == "Y":
+        if str(out.get("mang_issu_cls_code", "N")).upper() == "Y" or str(out.get("mang_issu_yn", "N")).upper() == "Y":
             reasons.append("관리종목")
         if str(out.get("temp_stop_yn", "N")).upper() == "Y" or str(out.get("trht_yn", "N")).upper() == "Y":
             reasons.append("거래정지")
         if str(out.get("sltr_yn", "N")).upper() == "Y":
             reasons.append("정리매매")
+        if str(out.get("short_over_yn", "N")).upper() == "Y":
+            reasons.append("단기과열")
+        if str(out.get("invt_caful_yn", "N")).upper() == "Y":
+            reasons.append("투자유의환기")
         warn_cd = str(out.get("mrkt_warn_cls_code") or "00")
         warn_map = {"01": "투자주의", "02": "투자경고", "03": "투자위험"}
         if warn_cd in warn_map:
@@ -577,6 +602,7 @@ class KISProvider(MarketDataProvider):
             "open": open_p,
             "high": high_p,
             "low": low_p,
+            "volume": vol,
             "chg_pct": chg_pct,
             "trading_val": trading_val,
         }
@@ -627,7 +653,7 @@ class KISProvider(MarketDataProvider):
                 prev_oldest = oldest
                 cursor_end = datetime.strptime(oldest, "%Y%m%d").date() - timedelta(days=1)
         except Exception as e:
-            logger.warning("KIS %s 일봉(FHKST03010100) 조회 실패 — Naver fchart 폴백 시도: %s", norm_code, e)
+            logger.warning("KIS %s 일봉(FHKST03010100) 조회 실패 — Naver fchart 폴백 시도: %s", norm_code, sanitize_public_log(e))
             fb_df = fetch_naver_fchart_ohlcv(
                 norm_code,
                 bars=bars,
@@ -680,7 +706,7 @@ class KISProvider(MarketDataProvider):
                 {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": norm_code},
             )
         except Exception as e:
-            logger.warning("KIS %s 수급(FHKST01010900) 조회 실패 — Naver 폴백 시도: %s", norm_code, e)
+            logger.warning("KIS %s 수급(FHKST01010900) 조회 실패 — Naver 폴백 시도: %s", norm_code, sanitize_public_log(e))
             fb = fetch_naver_investor_supply(
                 norm_code,
                 days=days,
@@ -700,18 +726,22 @@ class KISProvider(MarketDataProvider):
                 "orgn_series": [],
             }
         rows = payload.get("output") or []
-        eff_end = (end_date or self.as_of_date or "").replace("-", "")
+        eff_end = (end_date or self.as_of_date or "")[:10].replace("-", "")
         filtered = []
         intraday_pending = False
+        latest_row_dt = max((str(r.get("stck_bsop_date") or "").strip() for r in rows if str(r.get("stck_bsop_date") or "").strip()), default="")
         for r in rows:
             dt = str(r.get("stck_bsop_date") or "").strip()
+            if len(dt) != 8 or not dt.isdigit():
+                continue
             if eff_end and dt > eff_end:
                 continue
             raw_f = str(r.get("frgn_ntby_qty") or "").strip()
             raw_o = str(r.get("orgn_ntby_qty") or "").strip()
-            # 장중 당일 행은 확정 전까지 "" 빈 문자열로 내려오므로 3일/5일 합산에서 제외
+            # 장중 당일(최신/대상일) 행만 intraday_pending으로 표기 (과거 휴장/공백 행 오염 방지)
             if raw_f == "" and raw_o == "":
-                intraday_pending = True
+                if (eff_end and dt == eff_end) or (not eff_end and dt == latest_row_dt):
+                    intraday_pending = True
                 continue
             filtered.append(
                 {
@@ -723,6 +753,10 @@ class KISProvider(MarketDataProvider):
         filtered.sort(key=lambda x: x["date"])
         recent = filtered[-max(days, 5) :]
         if not recent:
+            if eff_end:
+                fb = fetch_naver_investor_supply(norm_code, days=days, end_date=end_date or self.as_of_date, session=self._session)
+                if fb is not None:
+                    return fb
             return {
                 "frgn_today": 0,
                 "orgn_today": 0,
@@ -846,8 +880,8 @@ class KISProvider(MarketDataProvider):
                         "fid_input_price_2": "",
                         "fid_vol_cnt": "",
                         "fid_trgt_cls_code": "0",
-                        "fid_trgt_exls_cls_code": "0000000000",
-                        "fid_div_cls_code": "0",
+                        "fid_trgt_exls_cls_code": "1111111111",
+                        "fid_div_cls_code": "1",
                         "fid_rsfl_rate1": "",
                         "fid_rsfl_rate2": "",
                     },
@@ -860,10 +894,10 @@ class KISProvider(MarketDataProvider):
                     name = str(r.get("hts_kor_isnm") or "").strip()
                     if code in seen or not is_eligible_common_stock(code, name):
                         continue
-                    close_p = float(r.get("stck_prpr") or 0)
-                    chg = float(r.get("prdy_ctrt") or 0)
-                    vol = float(r.get("acml_vol") or 0)
-                    tval = float(r.get("acml_tr_pbmn") or (close_p * vol))
+                    close_p = _safe_num(r.get("stck_prpr"))
+                    chg = _safe_num(r.get("prdy_ctrt"))
+                    vol = _safe_num(r.get("acml_vol"))
+                    tval = _safe_num(r.get("acml_tr_pbmn")) or (close_p * vol)
                     if close_p <= 0 or tval < settings.top20_min_trading_val_krw:
                         continue
                     seen.add(code)
@@ -879,7 +913,7 @@ class KISProvider(MarketDataProvider):
                         }
                     )
             except Exception as e:
-                logger.warning("KIS %s 등락률 랭킹(FHPST01700000) 오류 — Naver 폴백 사용: %s", mkt, e)
+                logger.warning("KIS %s 등락률 랭킹(FHPST01700000) 오류 — Naver 폴백 사용: %s", mkt, sanitize_public_log(e))
 
             if not mkt_raw_ok:
                 for g in fetch_naver_top_gainers(
@@ -935,7 +969,7 @@ class KISProvider(MarketDataProvider):
                 if eff_ymd in self._holiday_cache:
                     return self._holiday_cache[eff_ymd]
         except Exception as e:
-            logger.warning("KIS chk-holiday 조회 실패(%s): %s", eff_ymd, e)
+            logger.warning("KIS chk-holiday 조회 실패(%s): %s", eff_ymd, sanitize_public_log(e))
 
         return True
 
@@ -973,6 +1007,9 @@ class KISProvider(MarketDataProvider):
     ) -> pd.DataFrame:
         """KIS 주식당일분봉조회(FHKST03010200)로 당일 1분봉 OHLCV를 조회한다."""
         cols = ["time", "open", "high", "low", "close", "volume", "amount"]
+        today_iso = datetime.now(tz=KST).strftime("%Y-%m-%d")
+        if self.as_of_date and str(self.as_of_date)[:10] < today_iso:
+            return pd.DataFrame(columns=cols)
         norm_code = str(code).zfill(6)
         cursor_hhmmss = (target_hhmmss or datetime.now(tz=KST).strftime("%H%M%S")).strip()
         if len(cursor_hhmmss) != 6 or not cursor_hhmmss.isdigit():
@@ -1011,6 +1048,8 @@ class KISProvider(MarketDataProvider):
                 if not times_in_chunk or len(chunk) < 25:
                     break
                 oldest_t = min(times_in_chunk)
+                if oldest_t <= "090000":
+                    break
                 try:
                     t_dt = datetime.strptime(oldest_t, "%H%M%S") - timedelta(minutes=1)
                     if t_dt.hour < 9:
@@ -1019,8 +1058,9 @@ class KISProvider(MarketDataProvider):
                 except ValueError:
                     break
         except Exception as e:
-            logger.debug("KIS get_intraday_ohlcv (%s) failed: %s", norm_code, e)
-            return pd.DataFrame(columns=cols)
+            logger.debug("KIS get_intraday_ohlcv (%s) failed: %s", norm_code, sanitize_public_log(e))
+            if not all_rows:
+                return pd.DataFrame(columns=cols)
 
         records: list[dict[str, Any]] = []
         for r in all_rows:

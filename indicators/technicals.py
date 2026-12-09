@@ -51,7 +51,7 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["range_pct"] = ((out["high"] - out["low"]).clip(lower=0.0) / denom_p) * 100.0
 
     hl_span = (out["high"] - out["low"]).replace(0.0, np.nan)
-    out["upper_wick_ratio"] = ((out["high"] - out["close"]) / hl_span).clip(lower=0.0, upper=1.0).fillna(0.0)
+    out["upper_wick_ratio"] = ((out["high"] - np.maximum(out["open"], out["close"])) / hl_span).clip(lower=0.0, upper=1.0).fillna(0.0)
     out["lower_wick_ratio"] = ((np.minimum(out["open"], out["close"]) - out["low"]) / hl_span).clip(lower=0.0, upper=1.0).fillna(0.0)
     out["disparity_20"] = (out["close"] / out["ma20"].replace(0.0, np.nan)) * 100.0
 
@@ -113,9 +113,10 @@ def _period_return_pct(series: pd.Series, lookback: int) -> float:
 def compute_relative_strength(
     stock_df: pd.DataFrame,
     index_df: pd.DataFrame,
-) -> dict[str, float]:
-    """KOSPI 지수 대비 20일·60일 초과 수익률(RS)을 날짜 정렬 기준으로 산출."""
-    result = {
+) -> dict[str, Any]:
+    """KOSPI/KOSDAQ 지수 대비 20일·60일 초과 수익률(RS)을 날짜 정렬 기준으로 산출."""
+    result: dict[str, Any] = {
+        "rs_available": False,
         "rs_20d": 0.0,
         "rs_60d": 0.0,
         "stock_ret_20d": 0.0,
@@ -126,25 +127,26 @@ def compute_relative_strength(
     if stock_df is None or stock_df.empty or index_df is None or index_df.empty:
         return result
 
-    s_merged = stock_df[["date", "close"]].merge(
-        index_df[["date", "close"]],
-        on="date",
-        how="inner",
-        suffixes=("_stk", "_idx"),
+    stk = stock_df[["date", "close"]].copy()
+    idx = index_df[["date", "close"]].copy()
+    stk["date"] = stk["date"].astype(str).str.slice(0, 10)
+    idx["date"] = idx["date"].astype(str).str.slice(0, 10)
+    s_merged = (
+        stk.merge(idx, on="date", how="inner", suffixes=("_stk", "_idx"))
+        .sort_values("date")
+        .reset_index(drop=True)
     )
-    if len(s_merged) >= 5:
-        s_20 = _period_return_pct(s_merged["close_stk"], 20)
-        k_20 = _period_return_pct(s_merged["close_idx"], 20)
-        s_60 = _period_return_pct(s_merged["close_stk"], 60)
-        k_60 = _period_return_pct(s_merged["close_idx"], 60)
-    else:
-        s_20 = _period_return_pct(stock_df["close"], 20)
-        k_20 = _period_return_pct(index_df["close"], 20)
-        s_60 = _period_return_pct(stock_df["close"], 60)
-        k_60 = _period_return_pct(index_df["close"], 60)
+    if len(s_merged) < 5:
+        return result
+
+    s_20 = _period_return_pct(s_merged["close_stk"], 20)
+    k_20 = _period_return_pct(s_merged["close_idx"], 20)
+    s_60 = _period_return_pct(s_merged["close_stk"], 60)
+    k_60 = _period_return_pct(s_merged["close_idx"], 60)
 
     result.update(
         {
+            "rs_available": True,
             "rs_20d": round(s_20 - k_20, 2),
             "rs_60d": round(s_60 - k_60, 2),
             "stock_ret_20d": round(s_20, 2),
@@ -220,7 +222,16 @@ def evaluate_squeeze_and_cvd(df: pd.DataFrame) -> dict[str, Any]:
     cvd_ma10 = float(cvd_ma10_s.iloc[-1]) if pd.notna(cvd_ma10_s.iloc[-1]) else cvd_now
     recent_delta = float(work["bar_delta"].iloc[-3:].sum()) if "bar_delta" in work.columns else 0.0
     prior_cvd_max = float(cvd_s.iloc[-12:-1].max()) if len(cvd_s) >= 12 else float(cvd_s.iloc[:-1].max())
-    cvd_abs = bool((cvd_now > cvd_ma10) and (recent_delta > 0.0) and (cvd_now >= prior_cvd_max * 0.995))
+    vol_ref = (
+        float(work["vol_ma20"].iloc[-1])
+        if "vol_ma20" in work.columns and pd.notna(work["vol_ma20"].iloc[-1])
+        else 0.0
+    )
+    cvd_abs = bool(
+        (cvd_now > cvd_ma10)
+        and (recent_delta > 0.0)
+        and (cvd_now >= prior_cvd_max - (0.05 * vol_ref))
+    )
 
     out.update(
         {
@@ -235,8 +246,8 @@ def evaluate_squeeze_and_cvd(df: pd.DataFrame) -> dict[str, Any]:
 
 
 def resample_daily_to_weekly(df_daily: pd.DataFrame) -> pd.DataFrame:
-    """일봉 OHLCV를 미래 참조 없이 주봉(W-FRI)으로 리샘플링한다."""
-    cols = ["date", "open", "high", "low", "close", "volume"]
+    """일봉 OHLCV를 미래 참조 없이 주봉(W-FRI)으로 리샘플링한다 (주차별 거래일 수 days 포함)."""
+    cols = ["date", "open", "high", "low", "close", "volume", "days"]
     if df_daily is None or df_daily.empty or "date" not in df_daily.columns:
         return pd.DataFrame(columns=cols)
     work = df_daily.copy()
@@ -247,7 +258,14 @@ def resample_daily_to_weekly(df_daily: pd.DataFrame) -> pd.DataFrame:
     work = work.set_index("_dt")
     wk = (
         work.resample("W-FRI")
-        .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+        .agg(
+            open=("open", "first"),
+            high=("high", "max"),
+            low=("low", "min"),
+            close=("close", "last"),
+            volume=("volume", "sum"),
+            days=("close", "count"),
+        )
         .dropna(subset=["open", "close"])
     )
     if wk.empty:
@@ -275,25 +293,32 @@ def evaluate_weekly_mtf(df_daily: pd.DataFrame, track: str = "TRACK_A_VCP") -> d
     l = df_w["low"].astype(float)
     c = df_w["close"].astype(float)
     v = df_w["volume"].astype(float).fillna(0.0)
+    days_s = df_w["days"].astype(float).clip(lower=1.0) if "days" in df_w.columns else pd.Series([5.0] * len(df_w), index=df_w.index)
+    v_daily_rate = v / days_s
     price = float(c.iloc[-1])
 
-    ma10_w = float(c.rolling(10, min_periods=4).mean().iloc[-1])
-    v_ma12 = float(v.iloc[-min(len(v), 12) : -1].mean()) if len(v) >= 4 else 0.0
+    ma10_series = c.rolling(10, min_periods=4).mean()
+    ma10_w = float(ma10_series.iloc[-1])
 
-    # 주봉 피뢰침 설거지 감지 (최근 2주 내 대량 거래 + 윗꼬리 0.62+ 음봉)
+    # 주봉 피뢰침 설거지 감지 (거래일 수 정규화 일평균 거래량 + 직전 구간 전용 기준선 비교)
     weekly_blowoff = False
-    if v_ma12 > 0 and ma10_w > 0:
-        for idx in (-1, -2):
-            if abs(idx) <= len(df_w):
-                bo_o, bo_h, bo_l, bo_c, bo_v = (
-                    float(o.iloc[idx]),
-                    float(h.iloc[idx]),
-                    float(l.iloc[idx]),
-                    float(c.iloc[idx]),
-                    float(v.iloc[idx]),
+    n_w = len(df_w)
+    for idx in (-1, -2):
+        abs_i = n_w + idx
+        if abs_i >= 3:
+            prior_v = v_daily_rate.iloc[max(0, abs_i - 11) : abs_i]
+            v_base = float(prior_v.mean()) if not prior_v.empty else 0.0
+            ma10_ref = float(ma10_series.iloc[abs_i]) if pd.notna(ma10_series.iloc[abs_i]) else ma10_w
+            if v_base > 0 and ma10_ref > 0:
+                bo_o, bo_h, bo_l, bo_c, bo_vd = (
+                    float(o.iloc[abs_i]),
+                    float(h.iloc[abs_i]),
+                    float(l.iloc[abs_i]),
+                    float(c.iloc[abs_i]),
+                    float(v_daily_rate.iloc[abs_i]),
                 )
                 uwick = (bo_h - max(bo_o, bo_c)) / max(bo_h - bo_l, 1e-10)
-                if uwick >= 0.62 and bo_c < bo_o and bo_v >= v_ma12 * 2.2 and bo_h >= ma10_w * 1.15:
+                if uwick >= 0.62 and bo_c < bo_o and bo_vd >= v_base * 2.2 and bo_h >= ma10_ref * 1.15:
                     weekly_blowoff = True
                     break
 
@@ -310,15 +335,20 @@ def evaluate_weekly_mtf(df_daily: pd.DataFrame, track: str = "TRACK_A_VCP") -> d
     hi_3w = float(h.iloc[-min(len(h), 3) :].max())
     dd_3w_pct = ((hi_3w - price) / max(hi_3w, 1e-8)) * 100.0
     w_o, w_h, w_l, w_c = float(o.iloc[-1]), float(h.iloc[-1]), float(l.iloc[-1]), float(c.iloc[-1])
+    w_days = int(days_s.iloc[-1])
     w_lwick = (min(w_o, w_c) - w_l) / max(w_h - w_l, 1e-10)
     prev_w_low = float(l.iloc[-2])
     making_ll = w_l < prev_w_low * 0.995
-    red_body = (w_c < w_o) and (w_lwick < 0.35)
-    consec_red_3w = len(df_w) >= 4 and all(float(c.iloc[-i]) < float(o.iloc[-i]) for i in (1, 2, 3))
+    prev_w_red = float(c.iloc[-2]) < float(o.iloc[-2])
+    # 월요일 1일 양봉만으로 주봉 하락 붕괴 차단이 우회되지 않도록 완성 주봉(-2,-3,-4) 연쇄 음봉도 함께 검사
+    red_body = ((w_c < w_o) and (w_lwick < 0.35)) or (w_days <= 2 and prev_w_red and w_c < float(h.iloc[-2]) * 0.92)
+    consec_red_curr = len(df_w) >= 4 and all(float(c.iloc[-i]) < float(o.iloc[-i]) for i in (1, 2, 3))
+    consec_red_prev = len(df_w) >= 5 and w_days <= 2 and all(float(c.iloc[-i]) < float(o.iloc[-i]) for i in (2, 3, 4))
+    consec_red_3w = consec_red_curr or consec_red_prev
 
     tk = str(track or "").upper()
     crash_cut = 55.0 if "TRACK_E" in tk else 45.0
-    if (dd_3w_pct >= crash_cut and making_ll and red_body) or (consec_red_3w and dd_3w_pct >= 25.0 and "TRACK_E" not in tk):
+    if (dd_3w_pct >= crash_cut and (making_ll or consec_red_prev) and red_body) or (consec_red_3w and dd_3w_pct >= 25.0 and "TRACK_E" not in tk):
         return {
             "allow": False,
             "block_reason": f"1W 주봉 수직 하락 붕괴 차단(-{dd_3w_pct:.0f}%)",
@@ -360,7 +390,11 @@ def evaluate_weekly_mtf(df_daily: pd.DataFrame, track: str = "TRACK_A_VCP") -> d
     }
 
 
-def evaluate_intraday_confirmation(df_1m: pd.DataFrame) -> dict[str, Any]:
+def evaluate_intraday_confirmation(
+    df_1m: pd.DataFrame,
+    full_day_vwap: float | None = None,
+    full_day_high: float | None = None,
+) -> dict[str, Any]:
     """당일 1분봉을 5분/15분봉으로 집계해 장중 VWAP 지지 및 5m 시장구조(MSS) 붕괴 여부를 검증한다."""
     if df_1m is None or df_1m.empty or len(df_1m) < 15:
         return {
@@ -388,14 +422,16 @@ def evaluate_intraday_confirmation(df_1m: pd.DataFrame) -> dict[str, Any]:
             "status_tag": "1W·1D검증(분봉부족)",
         }
 
-    # 당일 체결 VWAP 산출
+    # 당일 체결 VWAP 산출 (전일 누적 대금/거래량 VWAP이 제공되면 90분 슬라이스 대신 전일 실제 VWAP 우선 사용)
     typical = (work["high"] + work["low"] + work["close"]) / 3.0
     vol_sum = float(work["volume"].sum())
-    vwap = float((typical * work["volume"]).sum() / vol_sum) if vol_sum > 0 else float(work["close"].mean())
+    local_vwap = float((typical * work["volume"]).sum() / vol_sum) if vol_sum > 0 else float(work["close"].mean())
+    vwap = float(full_day_vwap) if (full_day_vwap is not None and float(full_day_vwap) > 0) else local_vwap
     last_close = float(work["close"].iloc[-1])
 
-    # 1분봉 -> 5분봉·15분봉 리샘플링 (시간 문자열 HHMMSS 기반)
-    work["_ts"] = pd.to_datetime("20260101" + work["time"].astype(str), format="%Y%m%d%H%M%S", errors="coerce")
+    # 1분봉 -> 5분봉·15분봉 리샘플링 (KRX 15:30:00 동시호가 단일가 봉이 단독 스텁 버킷이 되지 않도록 15:29:59로 병합)
+    t_str = work["time"].astype(str).str.zfill(6).replace({"153000": "152959"})
+    work["_ts"] = pd.to_datetime("20260101" + t_str, format="%Y%m%d%H%M%S", errors="coerce")
     work = work.dropna(subset=["_ts"]).set_index("_ts")
     if len(work) < 15:
         return {
@@ -439,6 +475,8 @@ def evaluate_intraday_confirmation(df_1m: pd.DataFrame) -> dict[str, Any]:
             fade_15m = True
 
     day_high = float(work["high"].max())
+    if full_day_high is not None and float(full_day_high) > day_high:
+        day_high = float(full_day_high)
     collapse_from_high = day_high > 0 and ((day_high - last_close) / day_high * 100.0) >= 5.0 and not vwap_ok
 
     passed = True

@@ -160,13 +160,11 @@ def _adjust_tracks_and_a_dry(
     disabled: list[str] = []
 
     main_tracks = ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND")
-    active_main_cnt = 0
+    underperforming_main: list[tuple[float, float, str]] = []
 
     for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP", "TRACK_D"):
         tr_comp = [s for s in effective_completed if _track_group(s.get("track", "")) == tr]
         if len(tr_comp) < 6:
-            if tr in main_tracks:
-                active_main_cnt += 1
             continue
 
         tr_3r_rate = sum(1 for s in tr_comp if (s.get("tracking") or {}).get("hit_3r")) / len(tr_comp) * 100.0
@@ -192,13 +190,15 @@ def _adjust_tracks_and_a_dry(
         # 실측 3R 달성률 기반 트랙 가중치 [0.70, 1.25]
         weights[tr] = _clamp(0.75 + (tr_3r_rate / 100.0), 0.70, 1.25)
 
-        if tr in main_tracks:
-            # 12건 이상에서 극심한 저성과일 때만 일시 정지 (최소 1개 주력 트랙은 항상 유지)
-            if len(tr_comp) >= 12 and tr_3r_rate < 10.0 and tr_avg_mfe < 4.0 and active_main_cnt >= 1:
-                disabled.append(tr)
-                adjustments.append(f"{tr} 일시 유보 (3R {tr_3r_rate:.1f}%, 평균MFE {tr_avg_mfe:.1f}%)")
-            else:
-                active_main_cnt += 1
+        if tr in main_tracks and len(tr_comp) >= 12 and tr_3r_rate < 10.0 and tr_avg_mfe < 4.0:
+            underperforming_main.append((tr_3r_rate, tr_avg_mfe, tr))
+
+    # 주력 트랙(A/B/C) 중 최하위부터 일시 유보하되 최소 1개 주력 트랙은 반드시 유지 (Track A 포함 공정 평가)
+    underperforming_main.sort(key=lambda x: (x[0], x[1]))
+    for tr_3r_rate, tr_avg_mfe, tr in underperforming_main:
+        if len(disabled) < len(main_tracks) - 1:
+            disabled.append(tr)
+            adjustments.append(f"{tr} 일시 유보 (3R {tr_3r_rate:.1f}%, 평균MFE {tr_avg_mfe:.1f}%)")
 
     params["track_risk_mult"] = risk_mults
     params["track_weights"] = weights
@@ -255,6 +255,7 @@ def _update_track_d_promotions(
             slot["rr_viable"] += viable
 
     demoted_until = dict(profile.get("demoted_track_d_until") or {})
+    demoted_since = dict(profile.get("demoted_track_d_since") or {})
     prev_promoted = {str(x).upper() for x in (profile.get("promoted_track_d_patterns") or [])}
     next_promoted: list[str] = []
 
@@ -263,17 +264,21 @@ def _update_track_d_promotions(
         if cooldown_until and as_of_date < cooldown_until:
             continue
 
-        # 이미 실전 승격된 Track D 성적 평가 (>= 8건 완료 후 3R < 20%면 자동 강등)
+        last_demote_dt = str(demoted_since.get(pat) or "")
+        # 이미 실전 승격된 Track D 성적 평가 (직전 강등 이후 LIVE 신규 >= 8건 완료 후 3R < 20%면 자동 강등)
         td_comp = [
             s
             for s in signals
-            if str(s.get("track", "")).upper() == f"TRACK_D_{pat}"
+            if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"
+            and str(s.get("track", "")).upper() == f"TRACK_D_{pat}"
             and (s.get("tracking") or {}).get("status") == "COMPLETED"
+            and (not last_demote_dt or str(s.get("signal_date") or "") > last_demote_dt)
         ]
         if len(td_comp) >= 8:
             td_3r = sum(1 for s in td_comp if (s.get("tracking") or {}).get("hit_3r")) / len(td_comp) * 100.0
             if td_3r < 20.0:
                 demoted_until[pat] = (ref_dt + timedelta(days=14)).strftime("%Y-%m-%d")
+                demoted_since[pat] = as_of_date
                 if pat in prev_promoted:
                     adjustments.append(f"Track D [{pat}] 자동 강등 (실전 3R {td_3r:.1f}% < 20%)")
                 continue
@@ -294,6 +299,7 @@ def _update_track_d_promotions(
 
     profile["promoted_track_d_patterns"] = next_promoted
     profile["demoted_track_d_until"] = demoted_until
+    profile["demoted_track_d_since"] = demoted_since
 
 
 def _decay_weight(date_str: str, as_of_date: str, half_life_days: float = 14.0) -> float:
@@ -352,13 +358,19 @@ def _update_dynamic_dna_formula(
     tag_counts: Counter[str] = Counter()
     missed_cnt = 0
 
+    seen_launch_keys: set[tuple[str, str]] = set()
     for entry in patterns:
         dt = str(entry.get("date") or "")
-        if dt < cutoff_30d:
+        if dt < cutoff_30d or dt > as_of_date:
             continue
         dna = entry.get("dna")
         if not isinstance(dna, dict):
             continue
+        # 다일 연속 TOP20 급등주의 동일 발사대(code, launch_date) 중복 과가중 방지
+        l_key = (str(entry.get("code") or "").zfill(6), str(dna.get("launch_date") or dt))
+        if l_key in seen_launch_keys:
+            continue
+        seen_launch_keys.add(l_key)
         try:
             lv = float(dna["launch_vol_x"])
             bbw = float(dna["pre_bb_width"])
@@ -433,7 +445,14 @@ def _update_toxic_patterns_bayesian(
         tr_group = _track_group(str(sig.get("track") or ""))
         regime = str((sig.get("snapshot") or {}).get("market_regime") or "NORMAL").upper()
         key = f"{tr_group}|{regime}"
-        w = _decay_weight(str(sig.get("signal_date") or as_of_date), as_of_date, half_life_days=14.0)
+        # 완료 시점(D+10 ≈ 14달력일) 보정: 막 완료된 시그널이 즉시 50% 감쇠되지 않도록 완료 기준 반감기 적용
+        try:
+            d_sig = datetime.strptime(str(sig.get("signal_date") or as_of_date)[:10], "%Y-%m-%d").date()
+            d_ref = datetime.strptime(str(as_of_date)[:10], "%Y-%m-%d").date()
+            eff_age = max(0, (d_ref - d_sig).days - 14)
+            w = float(0.5 ** (eff_age / 21.0))
+        except ValueError:
+            w = 0.5
         lost = 0.0 if _is_winner(sig) else 1.0
         bucket = groups.setdefault(key, {"count": 0.0, "eff_n": 0.0, "eff_losses": 0.0})
         bucket["count"] += 1.0
@@ -472,10 +491,14 @@ def _update_phase4_policy(
     was_active = bool(phase4.get("phase4_active", False))
 
     if len(effective_completed) < PHASE4_MIN_COMPLETED or len(winners) < PHASE4_MIN_WINNERS:
+        phase4["phase4_active"] = False
         profile["phase4_policy"] = phase4
         return False
 
-    winner_maes = [float((s.get("tracking") or {}).get("mae_pct", 0.0)) for s in winners]
+    winner_maes = [
+        float((s.get("tracking") or {}).get("pre_mfe_mae_pct", (s.get("tracking") or {}).get("mae_pct", 0.0)))
+        for s in winners
+    ]
     winner_mfes = [float((s.get("tracking") or {}).get("mfe_pct", 0.0)) for s in winners]
 
     raw_sl = float(np.percentile(winner_maes, 15))
@@ -484,7 +507,7 @@ def _update_phase4_policy(
     sl_by_track: dict[str, float] = {}
     for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP", "TRACK_D"):
         tr_win_maes = [
-            float((s.get("tracking") or {}).get("mae_pct", 0.0))
+            float((s.get("tracking") or {}).get("pre_mfe_mae_pct", (s.get("tracking") or {}).get("mae_pct", 0.0)))
             for s in winners
             if _track_group(s.get("track", "")) == tr
         ]
@@ -564,9 +587,14 @@ def run_auto_learning(
     adjustments: list[str] = []
     params = dict(profile.get("adaptive_params") or {})
 
-    _adjust_wick_and_rr(effective_completed, recent_top20, params, adjustments)
-    _adjust_weak_regime(effective_completed, params, adjustments)
-    _adjust_tracks_and_a_dry(effective_completed, recent_top20, params, adjustments)
+    # 신규 완료 표본이 증가했을 때만 파라미터 스텝 보정 실행 (동일 누적 표본 반복 실행 시 극단 데드락 방지)
+    last_tuned_cnt = int(profile.get("last_tuned_completed_count") or 0)
+    curr_comp_cnt = len(effective_completed)
+    if curr_comp_cnt >= MIN_EFFECTIVE_SAMPLES and curr_comp_cnt != last_tuned_cnt:
+        _adjust_wick_and_rr(effective_completed, recent_top20, params, adjustments)
+        _adjust_weak_regime(effective_completed, params, adjustments)
+        _adjust_tracks_and_a_dry(effective_completed, recent_top20, params, adjustments)
+        profile["last_tuned_completed_count"] = curr_comp_cnt
     profile["adaptive_params"] = params
 
     _update_track_d_promotions(

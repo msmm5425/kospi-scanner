@@ -8,24 +8,32 @@ import pandas as pd
 
 from config.settings import settings
 
-_EXCLUDED_SUFFIX_RE = re.compile(r"(?:스팩\d*호|\d+호스팩|\d+우[A-Z]?|우선주|REITs?)$", re.IGNORECASE)
+_KRX_COMMON_CODE_RE = re.compile(r"^[0-9][0-9A-HJ-NP-TV-Z]{4}0$")
+_EXCLUDED_SUFFIX_RE = re.compile(
+    r"(?:스팩\d*호|\d+호스팩|\d+우[A-Z]?|우선주|REITs?|(?:^|[\s\d(])TR(?:[\s)]|$))$",
+    re.IGNORECASE,
+)
+_EXCLUDED_TR_TOKEN_RE = re.compile(r"(?:^|[\s\d(])TR(?:[\s)]|$)", re.IGNORECASE)
 _ETF_BRAND_PREFIXES: tuple[str, ...] = (
     "KODEX ", "TIGER ", "SOL ", "ACE ", "RISE ", "PLUS ", "KBSTAR ", "HANARO ",
     "ARIRANG ", "KOSEF ", "KIWOOM ", "TIMEFOLIO ", "KOACT ", "1Q ", "BNK ",
     "HK ", "WON ", "VITA ", "FOCUS ", "TREX ", "SMART ", "MASTER ", "UNICORN ",
-    "TIME ", "TRUSTON ",
+    "TIME ", "TRUSTON ", "HEROES ", "POWER ", "KINDEX ", "MIGHTY ", "WOORI ",
+    "DAISHIN343 ", "PARNASSUS ",
 )
 
 
 def is_eligible_common_stock(code: str, name: str = "") -> bool:
-    """코스피 6자리 끝자리 '0' 순수 보통주 여부 및 스팩·리츠·ETF·우선주 제외 검증."""
-    c = str(code or "").strip()
-    if len(c) != 6 or not c.isdigit() or not c.endswith("0"):
+    """KRX 6자리 끝자리 '0' 순수 보통주(2024+ 영숫자 코드 포함) 여부 및 스팩·리츠·인프라·ETF·우선주 제외 검증."""
+    c = str(code or "").strip().upper()
+    if len(c) != 6 or not _KRX_COMMON_CODE_RE.fullmatch(c):
         return False
 
     n = str(name or "").strip()
     if not n:
         return True
+    if n.upper() == c:
+        return False
 
     upper_n = n.upper()
     if upper_n.startswith(_ETF_BRAND_PREFIXES):
@@ -34,7 +42,7 @@ def is_eligible_common_stock(code: str, name: str = "") -> bool:
         if kw.upper() in upper_n:
             return False
 
-    if _EXCLUDED_SUFFIX_RE.search(n):
+    if _EXCLUDED_SUFFIX_RE.search(n) or _EXCLUDED_TR_TOKEN_RE.search(upper_n):
         return False
     return True
 

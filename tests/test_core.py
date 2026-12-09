@@ -2654,3 +2654,171 @@ def test_security_override_log_masking_storage_compact_and_loop_cache(tmp_path, 
     }
     msg_tr = format_signal_message(sig_tight_res)
     assert "저항·목표 40,600원" in msg_tr and "41,000원" not in msg_tr
+
+
+def test_public_security_quant_math_path_aware_error_log_and_anti_deadlock(tmp_path) -> None:
+    """공개 저장소 델타 보안, 지표/호가/분봉 수학 수정, 경로 기반 오답노트, 자동학습 반-데드락 통합 회귀 검증."""
+    import json
+    from config.settings import sanitize_public_log, settings
+    from engines.auto_learner import run_auto_learning
+    from engines.top20_analyzer import _redact_public_diagnosis
+    from indicators.technicals import evaluate_intraday_confirmation, evaluate_squeeze_and_cvd
+    from providers.base import is_eligible_common_stock
+    from providers.kis_provider import _decrypt_token_record, _encrypt_token_record
+    from providers.naver_fallback import _parse_korean_krw
+    from risk.krx_tick import calc_price_limits
+
+    # 1. 공개 저장소 learning_profile.json 델타 전용 저장 (디스크에 절대 전략 임계값 미노출)
+    store_sec = StorageRepo(data_dir=tmp_path / "sec")
+    lp = store_sec.load_learning_profile()
+    lp["adaptive_params"]["max_upper_wick_ratio"] = round(settings.max_upper_wick_ratio - 0.04, 4)
+    lp["adaptive_params"]["min_projected_rr"] = round(settings.min_projected_rr + 0.2, 4)
+    store_sec.save_learning_profile(lp)
+    raw_disk = json.loads(store_sec.learning_profile_path.read_text(encoding="utf-8"))
+    raw_ap = raw_disk["adaptive_params"]
+    for forbidden_key in (
+        "max_upper_wick_ratio",
+        "max_disparity_20_pct",
+        "min_projected_rr",
+        "weak_regime_min_rr",
+        "track_a_dry_vol_ratio_max",
+    ):
+        assert forbidden_key not in raw_ap, f"secret key leaked to disk: {forbidden_key}"
+    assert raw_ap["max_upper_wick_delta"] == -0.04
+    assert raw_ap["min_projected_rr_delta"] == 0.2
+    reloaded = store_sec.load_learning_profile()["adaptive_params"]
+    assert reloaded["max_upper_wick_ratio"] == round(settings.max_upper_wick_ratio - 0.04, 4)
+    assert reloaded["min_projected_rr"] == round(settings.min_projected_rr + 0.2, 4)
+
+    # 2. 종목 필터링 (LS ELECTRIC 통과, KRX 영숫자 코드 통과, 코드=종목명·TR ETF·우선주 차단)
+    assert is_eligible_common_stock("010120", "LS ELECTRIC") is True
+    assert is_eligible_common_stock("0013V0", "삼진식품") is True
+    assert is_eligible_common_stock("122630", "122630") is False
+    assert is_eligible_common_stock("069500", "KODEX 200TR") is False
+    assert is_eligible_common_stock("005935", "삼성전자우") is False
+
+    # 3. 퀀트 수학(음봉 upper_wick_ratio=0, 음수 CVD 이동 불변성, IEEE-754 호가, 15:30 동시호가 병합, 네이버 조/억)
+    dates_short = _trading_dates(30, end="2026-12-09")
+    rows_bear = [
+        {"date": d, "open": 10_000.0, "high": 10_200.0, "low": 9_800.0, "close": 10_000.0, "volume": 100_000.0, "amount": 1e9}
+        for d in dates_short[:-1]
+    ]
+    rows_bear.append(
+        {"date": dates_short[-1], "open": 10_500.0, "high": 10_500.0, "low": 9_500.0, "close": 9_500.0, "volume": 150_000.0, "amount": 1.4e9}
+    )
+    ind_bear = compute_indicators(pd.DataFrame(rows_bear))
+    assert float(ind_bear.iloc[-1]["upper_wick_ratio"]) == 0.0
+
+    # 음수 CVD 환경에서도 누적 매집 시 cvd_absorption=True 확인 (비율 버그 제거)
+    dates_cvd = _trading_dates(40, end="2026-12-09")
+    rows_cvd = []
+    for i, d in enumerate(dates_cvd):
+        if i < 15:
+            # 초반 대량 매도(CLV=-1)로 CVD를 깊은 음수로 이동
+            rows_cvd.append({"date": d, "open": 10_500.0, "high": 10_500.0, "low": 9_800.0, "close": 9_800.0, "volume": 120_000.0, "amount": 1.2e9})
+        else:
+            # 이후 주가는 10,000원 횡보(<=4%)하면서 고가 마감(CLV=+1)으로 매집
+            rows_cvd.append({"date": d, "open": 9_900.0, "high": 10_050.0, "low": 9_850.0, "close": 10_040.0, "volume": 60_000.0, "amount": 6e8})
+    ind_cvd = compute_indicators(pd.DataFrame(rows_cvd))
+    assert float(ind_cvd.iloc[-1]["cvd"]) < 0.0
+    assert evaluate_squeeze_and_cvd(ind_cvd)["cvd_absorption"] is True
+
+    assert round_to_tick(100_000 * 1.15, mode="down") == 115_000
+    assert calc_price_limits(100_000) == (70_000, 130_000)
+    assert _parse_korean_krw("1조 2,345억") == 1_234_500_000_000.0
+
+    # 153000 단일가 봉이 15:25 5분봉에 병합되어 유령 1분봉이 생기지 않는지 확인
+    bars_1m = [
+        {
+            "time": (datetime(2026, 12, 9, 15, 0) + timedelta(minutes=m)).strftime("%H%M%S"),
+            "open": 10_000.0 + m * 5.0,
+            "high": 10_020.0 + m * 5.0,
+            "low": 9_990.0 + m * 5.0,
+            "close": 10_010.0 + m * 5.0,
+            "volume": 1_000.0,
+            "amount": (10_010.0 + m * 5.0) * 1_000.0,
+        }
+        for m in range(30)
+    ]
+    bars_1m.append({"time": "153000", "open": 10_160.0, "high": 10_170.0, "low": 10_155.0, "close": 10_165.0, "volume": 5_000.0, "amount": 50_825_000.0})
+    intra_res = evaluate_intraday_confirmation(pd.DataFrame(bars_1m), daily_close=10_165.0)
+    assert intra_res["allow"] is True
+
+    # 4. 경로 기반(Path-Aware) 오답노트 좀비 승자 차단 & D1_FAILED_FOLLOWTHROUGH 분리
+    dates_el = _trading_dates(45, end="2026-12-09")
+    sig_dt = dates_el[-11]
+    store_el = StorageRepo(data_dir=tmp_path / "el")
+    store_el.upsert_signal(
+        {
+            "signal_id": f"{sig_dt.replace('-', '')}_700010_A",
+            "signal_date": sig_dt,
+            "code": "700010",
+            "name": "좀비테스트",
+            "market": "KOSPI",
+            "track": "TRACK_A_VCP",
+            "entry_price": 10_000,
+            "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "nearest_resistance_price": None, "clear_upside_pct": 30.0, "projected_rr": 6.0},
+            "snapshot": {"upper_wick_ratio": 0.05, "market_regime": "NORMAL"},
+            "tracking": {"status": "ACTIVE"},
+            "error_tags": [],
+        }
+    )
+    z_rows = []
+    for dt in dates_el:
+        if dt <= sig_dt:
+            z_rows.append({"date": dt, "open": 9_900.0, "high": 10_050.0, "low": 9_850.0, "close": 10_000.0, "volume": 100_000.0, "amount": 1e9})
+        elif dt == dates_el[-10]:
+            # D+1에 손절선(9,500) 이탈
+            z_rows.append({"date": dt, "open": 9_800.0, "high": 9_900.0, "low": 9_300.0, "close": 9_400.0, "volume": 150_000.0, "amount": 1.4e9})
+        else:
+            # D+2~D+10에 +25% 급반등해도 이미 손절된 포지션이므로 승자 처리 불가
+            z_rows.append({"date": dt, "open": 10_500.0, "high": 12_500.0, "low": 10_400.0, "close": 12_000.0, "volume": 180_000.0, "amount": 2.1e9})
+    prov_el = MockProvider(
+        universe=[],
+        ohlcv_map={"700010": pd.DataFrame(z_rows)},
+        supply_map={"700010": {"frgn_today": 1000, "orgn_today": 1000, "frgn_3d": 2000, "orgn_3d": 2000, "total_5d": 5000, "pos_days_5d": 3}},
+        index_df=_make_index_df(dates_el, weak=False),
+    )
+    update_error_logs(provider=prov_el, storage=store_el, as_of_date=dates_el[-1])
+    z_sig = store_el.get_signals()[0]
+    assert z_sig["tracking"]["stopped_out"] is True
+    assert z_sig["tracking"]["stop_day"] == 1
+    assert z_sig["tracking"]["hit_10pct"] is False
+    assert z_sig["tracking"]["hit_3r"] is False
+    assert "D1_FAILED_FOLLOWTHROUGH" in z_sig["error_tags"]
+    assert "FAKEOUT_WICK" not in z_sig["error_tags"]
+
+    # 5. 자동학습 반-데드락: 신규 완료 표본이 없으면 다음 날 재호출해도 파라미터 이중 조임 방지
+    store_ad = StorageRepo(data_dir=tmp_path / "ad")
+    for j in range(12):
+        store_ad.upsert_signal(
+            {
+                "signal_id": f"20261201_{800000 + j:06d}_B",
+                "signal_date": f"2026-12-{(j % 10) + 1:02d}",
+                "origin": "LIVE",
+                "code": f"{800000 + j:06d}",
+                "name": f"데드락패자{j}",
+                "track": "TRACK_B_PULLBACK",
+                "entry_price": 20_000,
+                "rr_geometry": {"invalidation_ref_price": 19_000, "risk_pct": 5.0, "projected_rr": 3.0},
+                "snapshot": {"upper_wick_ratio": 0.36, "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "mfe_pct": 1.0, "mae_pct": -6.0, "max_r_multiple": 0.2, "hit_10pct": False, "hit_3r": False},
+                "error_tags": ["FAKEOUT_WICK", "RESISTANCE_REJECT"],
+            }
+        )
+    r1 = run_auto_learning(storage=store_ad, as_of_date="2026-12-20")
+    r2 = run_auto_learning(storage=store_ad, as_of_date="2026-12-21")
+    assert r1["adaptive_params"]["max_upper_wick_ratio"] == r2["adaptive_params"]["max_upper_wick_ratio"]
+    assert r1["adaptive_params"]["min_projected_rr"] == r2["adaptive_params"]["min_projected_rr"]
+
+    # 6. KIS 토큰 v2 암호화/평문 다운그레이드 차단 + TOP20 진단 마스킹 + JSON 로그 마스킹
+    enc_blob = _encrypt_token_record({"access_token": "tok_v2_abc", "expire_ts": 9_999_999_999}, "k1", "s1")
+    assert json.loads(enc_blob)["v"] == 2
+    assert _decrypt_token_record(enc_blob, "k1", "s1")["access_token"] == "tok_v2_abc"
+    assert _decrypt_token_record('{"access_token": "plain", "expire_ts": 9999999999}', "k1", "s1") is None
+
+    redacted_diag = _redact_public_diagnosis("예상 손익비 미달 (1:1.53 < 1:2.6)")
+    assert "예상 손익비 미달" in redacted_diag and "2.6" not in redacted_diag
+
+    masked_json = sanitize_public_log('{"appsecret": "my_sec_123", "chat_id": "99887766"}')
+    assert "my_sec_123" not in masked_json and "99887766" not in masked_json
