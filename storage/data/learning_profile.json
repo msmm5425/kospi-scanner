@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-07 17:29:01 KST",
+  "updated_at": "2026-12-09 18:22:19 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 10,
+  "learning_days": 12,
   "sample_counts": {
-    "live_total": 9,
+    "live_total": 13,
     "live_completed": 0,
     "live_winners": 0,
     "bootstrap_completed": 3,
@@ -37,34 +37,35 @@
   "last_tuned_completed_count": 0,
   "promoted_track_d_patterns": [],
   "demoted_track_d_until": {},
+  "demoted_track_d_since": {},
   "dynamic_dna_formula": {
     "enabled": true,
-    "sample_count": 65,
-    "missed_count": 63,
-    "launch_vol_min": 1.86,
+    "sample_count": 73,
+    "missed_count": 71,
+    "launch_vol_min": 1.69,
     "bb_width_max": 24.0,
     "vol_dry_max": 0.95,
-    "pre_rsi_min": 47.7,
+    "pre_rsi_min": 49.0,
     "pre_rsi_max": 72.0,
     "ma20_1d_dist_min": 4.0,
     "ma20_1d_dist_max": 18.0,
     "dominant_tag": "UPPER_SHADOW_ABSORB",
-    "updated_date": "2026-12-07"
+    "updated_date": "2026-12-09"
   },
   "toxic_patterns": {
     "TRACK_C_TURNAROUND|WEAK": {
       "count": 2,
-      "eff_n": 0.34,
-      "smoothed_loss_rate": 0.532,
+      "eff_n": 0.9,
+      "smoothed_loss_rate": 0.576,
       "blocked": false,
-      "reason": "손실률 53% (유효표본 0.3)"
+      "reason": "손실률 58% (유효표본 0.9)"
     },
     "TRACK_B_PULLBACK|WEAK": {
       "count": 1,
-      "eff_n": 0.41,
-      "smoothed_loss_rate": 0.538,
+      "eff_n": 0.82,
+      "smoothed_loss_rate": 0.57,
       "blocked": false,
-      "reason": "손실률 54% (유효표본 0.4)"
+      "reason": "손실률 57% (유효표본 0.8)"
     }
   },
   "phase4_policy": {
@@ -153,6 +154,18 @@
     },
     {
       "date": "2026-12-07",
+      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
+      "effective_completed": 3,
+      "effective_winners": 0,
+      "win_3r_rate": 0.0,
+      "avg_mfe": 2.64,
+      "promoted_track_d": [],
+      "dynamic_dna_enabled": true,
+      "phase4_active": false,
+      "adjustments": []
+    },
+    {
+      "date": "2026-12-09",
       "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
       "effective_completed": 3,
       "effective_winners": 0,
