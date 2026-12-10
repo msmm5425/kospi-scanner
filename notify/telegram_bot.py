@@ -539,10 +539,15 @@ class TelegramNotifier:
                         time.sleep(0.4)
                         break
                     if resp.status_code == 429:
-                        wait_s = int((resp.json().get("parameters") or {}).get("retry_after") or 3)
+                        try:
+                            wait_s = min(30, max(1, int((resp.json().get("parameters") or {}).get("retry_after") or 3)))
+                        except Exception:
+                            wait_s = 3
                         time.sleep(wait_s + 0.5)
                         continue
                     logger.warning("Telegram HTTP %s: %s", resp.status_code, sanitize_public_log(resp.text)[:200])
+                    if resp.status_code in (400, 401, 403, 413):
+                        break
                 except Exception as e:
                     logger.warning("Telegram exception (%s/3): %s", attempt + 1, sanitize_public_log(e))
                 time.sleep(1.0)
