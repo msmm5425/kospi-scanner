@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-10 13:00:04 KST",
+  "updated_at": "2026-12-10 13:04:09 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -1398,6 +1398,84 @@
         "orgn_today": 0,
         "frgn_3d": 95874,
         "orgn_3d": 34359,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261210_173130_A",
+      "signal_date": "2026-12-10",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "REGULAR",
+      "code": "173130",
+      "name": "오파스넷",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·TTM 스퀴즈 발사)",
+      "entry_price": 8360,
+      "max_entry_price": 8370,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "13:02 KST",
+        "regular_ref_date": "2026-12-10",
+        "regular_entry_price": 8360,
+        "max_entry_price": 8370,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 7870,
+        "risk_pct": 5.86,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 5.06,
+        "is_blue_sky": true,
+        "max_entry_price": 8370
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "chg_pct": 5.03,
+        "marcap_uk": 1085.5,
+        "trading_val_uk": 25.6,
+        "turn_mc_pct": 2.36,
+        "turnover_override_used": true,
+        "atr14_pct": 5.24,
+        "rs_20d_diff": 18.23,
+        "rs_60d_diff": 43.41,
+        "vol_ratio_20d": 269.3,
+        "upper_wick_ratio": 0.372,
+        "ppo_1d": 4.18,
+        "ppo_1w": 2.79,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -3309,
+        "orgn_3d": 0,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
