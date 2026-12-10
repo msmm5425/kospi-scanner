@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-10 13:04:09 KST",
+  "updated_at": "2026-12-10 15:03:38 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -1420,7 +1420,19 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:03 KST",
+        "closing_price": 27200,
+        "closing_chg_pct": 3.23,
+        "closing_wick": 0.714,
+        "closing_rr": 11.67,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "윗꼬리 과다 (0.71 > 0.40)"
+        ]
+      }
     },
     {
       "signal_id": "20261210_173130_A",
@@ -1498,7 +1510,21 @@
           "d10": null
         }
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:03 KST",
+        "closing_price": 8610,
+        "closing_chg_pct": 8.17,
+        "closing_wick": 0.051,
+        "closing_rr": 3.14,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "20일선 이격 과열 (115.8% > 115%)",
+          "15:00 종가 리스크 초과 (8.59% > 6.0%)",
+          "추격 상한 초과 (8,610원 > 8,370원)"
+        ]
+      }
     }
   ]
 }
