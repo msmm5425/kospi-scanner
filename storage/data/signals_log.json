@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-10 15:03:38 KST",
+  "updated_at": "2026-12-10 15:13:55 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -1525,6 +1525,84 @@
           "추격 상한 초과 (8,610원 > 8,370원)"
         ]
       }
+    },
+    {
+      "signal_id": "20261210_003540_D",
+      "signal_date": "2026-12-10",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "003540",
+      "name": "대신증권",
+      "track": "TRACK_D_DYNAMIC_DNA",
+      "track_label": "Track D (UPPER_SHADOW_ABSORB · 자동DNA)",
+      "entry_price": 23000,
+      "max_entry_price": 23350,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "15:12 KST",
+        "regular_ref_date": "2026-12-10",
+        "regular_entry_price": 23000,
+        "max_entry_price": 23350,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W 10MA지지 | VWAP지지"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 21950,
+        "risk_pct": 4.57,
+        "nearest_resistance_price": 27500,
+        "clear_upside_pct": 19.57,
+        "projected_rr": 4.21,
+        "is_blue_sky": false,
+        "max_entry_price": 23350
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "chg_pct": 2.91,
+        "marcap_uk": 10605.9,
+        "trading_val_uk": 26.0,
+        "turn_mc_pct": 0.24,
+        "turnover_override_used": false,
+        "atr14_pct": 4.47,
+        "rs_20d_diff": 11.22,
+        "rs_60d_diff": 6.91,
+        "vol_ratio_20d": 179.9,
+        "upper_wick_ratio": 0.222,
+        "ppo_1d": 0.83,
+        "ppo_1w": -10.44,
+        "weekly_tag": "1W 10MA지지",
+        "mtf_status": "1W 10MA지지 | VWAP지지",
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": false,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -8731,
+        "orgn_3d": 16676,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
     }
   ]
 }
