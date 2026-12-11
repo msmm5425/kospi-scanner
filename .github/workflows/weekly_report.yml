@@ -1,10 +1,7 @@
 name: KOSPI Friday Weekly Report
 
 on:
-  schedule:
-    # 금요일 16:27 KST (UTC 07:27) + 백업 17:13 KST (UTC 08:13)
-    - cron: "27 7 * * 5"
-    - cron: "13 8 * * 5"
+  # 매주 금요일 주간 리포트는 cron-job.org(workflow_dispatch, trigger_source=external_cron)에서 전담
   workflow_dispatch:
     inputs:
       dry_run:

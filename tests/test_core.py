@@ -2823,3 +2823,42 @@ def test_public_security_quant_math_path_aware_error_log_and_anti_deadlock(tmp_p
 
     masked_json = sanitize_public_log('{"appsecret": "my_sec_123", "chat_id": "99887766"}')
     assert "my_sec_123" not in masked_json and "99887766" not in masked_json
+
+    # 7. main_analyze 장전 오기록 차단 및 top20_count==0 빈 기록 미완료 판정 검증
+    import main_analyze as ma_mod
+
+    store_pm = StorageRepo(data_dir=tmp_path / "pm_guard")
+    store_pm.upsert_top20_day({"date": "2026-12-11", "top20_count": 0, "hit_count": 0, "miss_count": 0, "hit_rate_pct": 0.0, "hits": [], "misses": []})
+    lp_pm = store_pm.load_learning_profile()
+    lp_pm["daily_history"] = [{"date": "2026-12-11", "effective_completed": 3}]
+    store_pm.save_learning_profile(lp_pm)
+    assert ma_mod._is_date_analyzed(store_pm, "2026-12-11") is False
+
+    # 직전 거래일(2026-12-10)이 이미 정상 완료(top20_count=20)된 상태에서 장전 08:38 KST 호출 -> 당일(12/11) 분석 실행 금지
+    store_pm.upsert_top20_day({"date": "2026-12-10", "top20_count": 20, "hit_count": 1, "miss_count": 19, "hit_rate_pct": 5.0, "hits": [], "misses": []})
+    lp_pm = store_pm.load_learning_profile()
+    lp_pm["daily_history"] = [{"date": "2026-12-10", "effective_completed": 3}]
+    store_pm.save_learning_profile(lp_pm)
+    assert ma_mod._is_date_analyzed(store_pm, "2026-12-10") is True
+
+    class _MorningKstDT(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 11, 8, 38, tzinfo=tz or KST)
+
+    idx_pm = _make_index_df(_trading_dates(30, end="2026-12-11"), weak=False)
+    prov_pm = MockProvider(universe=[], ohlcv_map={}, supply_map={}, index_df=idx_pm)
+    pm_calls = {"top": 0}
+    orig_dt, orig_repo, orig_create, orig_top = ma_mod.datetime, ma_mod.default_repo, ma_mod.create_provider, ma_mod.analyze_top20
+    try:
+        ma_mod.datetime = _MorningKstDT  # type: ignore[assignment]
+        ma_mod.default_repo = store_pm
+        ma_mod.create_provider = lambda **_kw: prov_pm
+        ma_mod.analyze_top20 = lambda **_kw: pm_calls.__setitem__("top", pm_calls["top"] + 1) or {"summary": {"date": "2026-12-11", "hit_count": 0, "top20_count": 0, "hit_rate_pct": 0.0, "hits": [], "misses": []}, "pattern_entries_added": 0}
+        assert ma_mod.main(["--no-notify", "--skip-if-done-today"]) == 0
+        assert pm_calls["top"] == 0
+    finally:
+        ma_mod.datetime = orig_dt
+        ma_mod.default_repo = orig_repo
+        ma_mod.create_provider = orig_create
+        ma_mod.analyze_top20 = orig_top

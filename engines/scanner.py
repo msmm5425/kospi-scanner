@@ -1082,7 +1082,9 @@ def run_loop_mode(
                 _git_sync_pull(store)
             lp_chk = store.load_learning_profile()
             t20_chk = store.load_top20_doc().get("history") or []
-            already_analyzed = any(h.get("date") == today_str for h in t20_chk) and any(
+            already_analyzed = any(
+                h.get("date") == today_str and int(h.get("top20_count") or 0) > 0 for h in t20_chk
+            ) and any(
                 d.get("date") == today_str for d in (lp_chk.get("daily_history") or [])
             )
             daily_analyze_attempted_date = today_str

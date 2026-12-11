@@ -4,7 +4,7 @@ import argparse
 import logging
 import sys
 
-from datetime import datetime
+from datetime import datetime, time as dt_time
 from typing import Any
 
 from config.settings import KST, install_log_redaction_filter, settings
@@ -51,7 +51,10 @@ def _is_date_analyzed(store_obj: Any, date_str: str) -> bool:
         return False
     lp_now = store_obj.load_learning_profile()
     top20_hist = store_obj.load_top20_doc().get("history") or []
-    return any(h.get("date") == date_str for h in top20_hist) and any(
+    return any(
+        h.get("date") == date_str and int(h.get("top20_count") or 0) > 0
+        for h in top20_hist
+    ) and any(
         d.get("date") == date_str for d in (lp_now.get("daily_history") or [])
     )
 
@@ -67,17 +70,23 @@ def _run_main(args: argparse.Namespace) -> int:
 
     provider = create_provider(provider_name=args.provider, as_of_date=args.date)
     notifier = TelegramNotifier(dry_run=args.dry_run or settings.dry_run)
+    effective_as_of_date: str | None = args.date
 
-    # 평일 한국 공휴일 등 KRX 비개장일 중복 분석·알림 방지
-    # 단, GitHub Actions 지연 등으로 자정 넘어 새벽/비개장 구간에 실행됐고 직전 거래일 분석이 아직 누락된 경우 자동 복구
+    # 평일 한국 공휴일 등 KRX 비개장일 및 정규장 마감(15:35 KST) 전 당일 빈 기록 오염 방지
+    # 단, 자정 넘어 새벽/비개장 구간에 실행됐고 직전 거래일 분석이 아직 누락된 경우 직전 거래일 기준으로 명시 소급 복구
     if args.date is None and not args.force:
         idx_df = provider.get_index_ohlcv(bars=5)
-        latest_idx_date = str(idx_df["date"].iloc[-1]) if not idx_df.empty else ""
-        if latest_idx_date != today_kst:
-            done_latest = _is_date_analyzed(default_repo, latest_idx_date)
+        idx_dates = idx_df["date"].astype(str).tolist() if not idx_df.empty else []
+        latest_idx_date = idx_dates[-1] if idx_dates else ""
+        past_idx_dates = [d for d in idx_dates if d < today_kst]
+        prev_trading_date = past_idx_dates[-1] if past_idx_dates else ""
+
+        if now_kst.time() < dt_time(15, 35):
+            # 정규장 마감 전에는 당일 분석 절대 금지 — 미완료 직전 거래일 소급 복구만 허용
+            done_prev = _is_date_analyzed(default_repo, prev_trading_date)
             can_catchup = (
-                bool(latest_idx_date)
-                and (not done_latest)
+                bool(prev_trading_date)
+                and (not done_prev)
                 and (
                     now_kst.hour < 9
                     or now_kst.weekday() >= 5
@@ -86,11 +95,34 @@ def _run_main(args: argparse.Namespace) -> int:
             )
             if not can_catchup:
                 print(
+                    f"[ANALYZE 스킵] 정규장 마감(15:35 KST) 전이므로 당일 장마감 분석을 건너뜁니다 "
+                    f"(현재={today_kst} {now_kst.strftime('%H:%M')} KST, 직전거래일={prev_trading_date})."
+                )
+                return 0
+            effective_as_of_date = prev_trading_date
+            print(
+                f"[ANALYZE 지연복구] 직전 거래일({prev_trading_date}) 장마감 분석 미완료 -> 자동 소급 실행 "
+                f"(실행시각 {today_kst} {now_kst.strftime('%H:%M')} KST)"
+            )
+        elif latest_idx_date != today_kst:
+            done_latest = _is_date_analyzed(default_repo, latest_idx_date)
+            can_catchup = (
+                bool(latest_idx_date)
+                and (not done_latest)
+                and (
+                    now_kst.weekday() >= 5
+                    or not provider.is_trading_day(today_kst)
+                )
+            )
+            if not can_catchup:
+                print(
                     f"[ANALYZE 스킵] 오늘은 KRX 휴장일/비개장일입니다 (오늘={today_kst}, 최근 거래일={latest_idx_date})."
                 )
                 return 0
+            effective_as_of_date = latest_idx_date
             print(
-                f"[ANALYZE 지연복구] 직전 거래일({latest_idx_date}) 장마감 분석 미완료 -> 자동 소급 실행 (실행시각 {today_kst} {now_kst.strftime('%H:%M')} KST)"
+                f"[ANALYZE 지연복구] 직전 거래일({latest_idx_date}) 장마감 분석 미완료 -> 자동 소급 실행 "
+                f"(실행시각 {today_kst} {now_kst.strftime('%H:%M')} KST)"
             )
 
     existing_signals = default_repo.get_signals()
@@ -112,8 +144,8 @@ def _run_main(args: argparse.Namespace) -> int:
             f"completed={boot_res.get('error_completed', 0)}"
         )
 
-    err_res = update_error_logs(provider=provider, as_of_date=args.date, dry_run=args.dry_run)
-    top20_res = analyze_top20(provider=provider, as_of_date=args.date, dry_run=args.dry_run)
+    err_res = update_error_logs(provider=provider, as_of_date=effective_as_of_date, dry_run=args.dry_run)
+    top20_res = analyze_top20(provider=provider, as_of_date=effective_as_of_date, dry_run=args.dry_run)
     learn_res = run_auto_learning(
         as_of_date=top20_res["summary"]["date"],
         dry_run=args.dry_run,

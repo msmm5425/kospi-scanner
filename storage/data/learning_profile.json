@@ -175,30 +175,6 @@
       "dynamic_dna_enabled": true,
       "phase4_active": false,
       "adjustments": []
-    },
-    {
-      "date": "2026-12-10",
-      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
-      "effective_completed": 3,
-      "effective_winners": 0,
-      "win_3r_rate": 0.0,
-      "avg_mfe": 2.64,
-      "promoted_track_d": [],
-      "dynamic_dna_enabled": true,
-      "phase4_active": false,
-      "adjustments": []
-    },
-    {
-      "date": "2026-12-11",
-      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
-      "effective_completed": 3,
-      "effective_winners": 0,
-      "win_3r_rate": 0.0,
-      "avg_mfe": 2.64,
-      "promoted_track_d": [],
-      "dynamic_dna_enabled": true,
-      "phase4_active": false,
-      "adjustments": []
     }
   ],
   "last_adjustments": [],

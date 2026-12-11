@@ -1,15 +1,8 @@
 name: KOSPI 08:00-21:00 Continuous Swing Scan
 
 on:
-  schedule:
-    # 평일(KST 월~금) 07:38~21:05 4교대 릴레이 + 분산 백업 크론 (5개 간결 표현식으로 GitHub 크론 지연·스톨 최소화)
-    # 1교대 프리장/개장 (KST 07:38, 08:17)
-    - cron: "38 22 * * 0-4"
-    - cron: "17 23 * * 0-4"
-    # 정규장~애프터장 전 교대 정시·백업 (KST 09:11, 10:41, 11:11, 12:41, 13:17, 14:11, 14:41, 15:17, 16:41, 17:17, 18:11, 18:41, 19:17)
-    - cron: "11 0,2,5,9 * * 1-5"
-    - cron: "41 1,3,5,7,9 * * 1-5"
-    - cron: "17 4,6,8,10 * * 1-5"
+  # 정시 4교대 실행은 cron-job.org(workflow_dispatch, trigger_source=external_cron)에서 전담
+  # (GitHub 무료 schedule 크론의 8~15시간 지연 누적·중복 스킵 제거)
   workflow_dispatch:
     inputs:
       mode:

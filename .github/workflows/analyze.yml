@@ -1,12 +1,8 @@
 name: KOSPI 15:50 Error Log & TOP20 Analyze
 
 on:
-  schedule:
-    # 평일 15:53 KST (주력) + 16:23 / 17:07 KST 백업 + 익일 07:15 KST 소급 복구 크론
-    - cron: "53 6 * * 1-5"
-    - cron: "23 7 * * 1-5"
-    - cron: "07 8 * * 1-5"
-    - cron: "15 22 * * 0-5"
+  # 정시 장마감 분석은 cron-job.org(workflow_dispatch, trigger_source=external_cron)에서 전담
+  # (GitHub 무료 schedule 지연으로 장전 오실행되는 문제 및 중복 누적 제거)
   workflow_dispatch:
     inputs:
       dry_run:
