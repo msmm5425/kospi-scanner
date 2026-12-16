@@ -7,7 +7,7 @@ from typing import Any
 import pandas as pd
 
 from config.settings import KST, get_dynamic_min_trading_val_krw, settings
-from indicators.technicals import compute_relative_strength
+from indicators.technicals import compute_flat_bar_pct, compute_relative_strength
 
 
 def evaluate_market_regime(index_df: pd.DataFrame, market: str = "KOSPI") -> dict[str, Any]:
@@ -115,8 +115,12 @@ def evaluate_common_gate(
     rs_available = bool(rs_info.get("rs_available", True))
     rs_20 = float(rs_info["rs_20d"])
     rs_60 = float(rs_info["rs_60d"])
+    flat_bar_pct = compute_flat_bar_pct(df, window=40)
 
     failed: list[str] = []
+    max_flat_pct = float(getattr(settings, "max_flat_bar_pct", 10.0))
+    if flat_bar_pct > max_flat_pct:
+        failed.append(f"평탄봉(유동성 공백) 과다 ({flat_bar_pct:.1f}% > {max_flat_pct:.0f}%)")
     turn_mc_pct = round((eff_tval / marcap_krw) * 100.0, 2) if marcap_krw > 0 else 0.0
     tval_scale = min_tval / 1_500_000_000.0
     eff_turnover_floor = settings.turnover_exception_abs_floor_krw * tval_scale
@@ -165,5 +169,11 @@ def evaluate_common_gate(
             "vol_ratio_20d": vol_ratio_20d,
             "rs_20d_diff": rs_20,
             "rs_60d_diff": rs_60,
+            "flat_bar_pct": flat_bar_pct,
+            "weak_elastic_leader": bool(
+                regime_info["market_regime"] == "WEAK"
+                and rs_available
+                and rs_20 >= float(getattr(settings, "weak_regime_leader_min_rs_pct", 8.0))
+            ),
         },
     }

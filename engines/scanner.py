@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, sanitize_public_log, settings
+from indicators.orderflow_shield import evaluate_krx_orderflow_shield
 from indicators.technicals import compute_indicators, evaluate_intraday_confirmation, evaluate_weekly_mtf
 from notify.telegram_bot import TelegramNotifier
 from providers.base import MarketDataProvider, get_market_index_ohlcv
@@ -39,6 +40,9 @@ def _evaluate_candidate_tracks(
     promoted_track_d: list[str] | None = None,
     dna_formula: dict[str, Any] | None = None,
     allow_floor_reversal: bool = False,
+    market_regime: str = "NORMAL",
+    rs_20d: float | None = None,
+    marcap_krw: float | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """우선순위 Track A -> B -> C -> E -> D 전 트랙을 평가해 통과 후보 목록 전체와 진단 목록을 반환."""
     adaptive = adaptive_params or {}
@@ -66,7 +70,12 @@ def _evaluate_candidate_tracks(
         if res_b["passed"]:
             passed_list.append(res_b)
     if "TRACK_C_TURNAROUND" not in disabled:
-        res_c = evaluate_track_c(df_ind, supply)
+        res_c = evaluate_track_c(
+            df_ind,
+            supply,
+            market_regime=market_regime,
+            rs_20d=float(rs_20d) if rs_20d is not None else 0.0,
+        )
         diagnostics.append(res_c)
         if res_c["passed"]:
             passed_list.append(res_c)
@@ -76,7 +85,14 @@ def _evaluate_candidate_tracks(
         if res_e["passed"]:
             passed_list.append(res_e)
     if "TRACK_D" not in disabled and (promoted_track_d or (dna_formula and dna_formula.get("enabled"))):
-        res_d = evaluate_track_d(df_ind, supply, promoted_patterns=promoted_track_d, dna_formula=dna_formula)
+        res_d = evaluate_track_d(
+            df_ind,
+            supply,
+            promoted_patterns=promoted_track_d,
+            dna_formula=dna_formula,
+            rs_20d=rs_20d,
+            marcap_krw=marcap_krw,
+        )
         diagnostics.append(res_d)
         if res_d["passed"]:
             passed_list.append(res_d)
@@ -149,6 +165,8 @@ def _build_signal_record(
             "projected_rr": rr_res["projected_rr"],
             "is_blue_sky": bool(rr_res.get("is_blue_sky", False)),
             "max_entry_price": rr_res.get("max_entry_price", rr_res["entry_price"]),
+            "structural_tp_levels": list(rr_res.get("structural_tp_levels") or []),
+            "tp_regime_mult": float(rr_res.get("tp_regime_mult") or 1.0),
         },
         "snapshot": {
             "market": mkt_norm,
@@ -162,10 +180,22 @@ def _build_signal_record(
             "rs_60d_diff": gate_res["metrics"]["rs_60d_diff"],
             "vol_ratio_20d": gate_res["metrics"]["vol_ratio_20d"],
             "upper_wick_ratio": gate_res["metrics"]["upper_wick_ratio"],
+            "flat_bar_pct": gate_res["metrics"].get("flat_bar_pct", 0.0),
+            "weak_elastic_leader": bool(gate_res["metrics"].get("weak_elastic_leader", False)),
             "ppo_1d": round(float(df_ind["ppo"].iloc[-1]), 2) if "ppo" in df_ind.columns else 0.0,
             "ppo_1w": round(float(mtf.get("ppo_1w", 0.0)), 2),
             "weekly_tag": str(mtf.get("weekly_tag") or ""),
             "mtf_status": str(mtf.get("mtf_status") or sess.get("mtf_status") or ""),
+            "orderflow_state": str(mtf.get("orderflow_state") or "NEUTRAL"),
+            "orderflow_badge": str(mtf.get("orderflow_badge") or ""),
+            "box_stealth_tags": [
+                tag
+                for tag in (
+                    str((track_res.get("metrics") or {}).get("true_box_note") or ""),
+                    str((track_res.get("metrics") or {}).get("stealth_accum_note") or ""),
+                )
+                if tag
+            ],
             "intraday_vwap_ok": mtf.get("intraday_vwap_ok"),
             "intraday_mss_5m_ok": mtf.get("intraday_mss_5m_ok"),
             "frgn_today": int(supply.get("frgn_today", 0)),
@@ -443,6 +473,9 @@ def run_scan(
             promoted_track_d=promoted_track_d,
             dna_formula=dynamic_dna_formula,
             allow_floor_reversal=rs_only_failed,
+            market_regime=gate_res["market_regime"],
+            rs_20d=float(gate_res["metrics"].get("rs_20d_diff", 0.0)),
+            marcap_krw=marcap,
         )
         if rs_only_failed:
             passed_tracks = [t for t in passed_tracks if t["track"] == "TRACK_E_SFP"]
@@ -556,6 +589,7 @@ def run_scan(
                 impulse_start_idx=(cand_track.get("metrics") or {}).get("anchor_idx"),
                 min_rr_override=eff_min_rr,
                 risk_mult=eff_risk_mult,
+                market_regime=gate_res["market_regime"],
             )
             if not rr_cand["passed"]:
                 last_reject_resp = {
@@ -655,6 +689,27 @@ def run_scan(
                         "projected_rr": rr_res["projected_rr"],
                     },
                 }
+            # KRX Long-Only 오더플로우 방패 입구 Veto (정규장·장후 체결강도/프로그램/15m 매도압력 차단)
+            of_res = evaluate_krx_orderflow_shield(
+                safety=safety,
+                intraday=intraday_res,
+                supply=supply,
+                market_regime=gate_res["market_regime"],
+            )
+            if of_res.get("veto_entry"):
+                return {
+                    "outcome": "rr_rejected",
+                    "rr_rejection": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "track": passed_track["track"],
+                        "reason": f"오더플로우 방패 차단 ({of_res.get('reason') or of_res.get('state')})",
+                        "risk_pct": rr_res["risk_pct"],
+                        "clear_upside_pct": rr_res["clear_upside_pct"],
+                        "projected_rr": rr_res["projected_rr"],
+                    },
+                }
         else:
             intraday_res = {
                 "available": False,
@@ -665,12 +720,15 @@ def run_scan(
                 "reason": "프리장(전일 기준)",
                 "status_tag": "1W·1D검증(프리장)",
             }
+            of_res = {"state": "NEUTRAL", "summary_badge": ""}
 
         mtf_parts = [p for p in (weekly_mtf.get("weekly_tag"), intraday_res.get("status_tag")) if p]
         mtf_info = {
             "ppo_1w": weekly_mtf.get("ppo_1w", 0.0),
             "weekly_tag": weekly_mtf.get("weekly_tag", ""),
             "mtf_status": " | ".join(mtf_parts),
+            "orderflow_state": str(of_res.get("state") or "NEUTRAL"),
+            "orderflow_badge": str(of_res.get("summary_badge") or ""),
             "intraday_vwap_ok": intraday_res.get("vwap_ok"),
             "intraday_mss_5m_ok": intraday_res.get("mss_5m_ok"),
         }
@@ -904,14 +962,18 @@ def _git_sync_commit_signals(
     if include_analysis_files:
         paths.extend([str(store.top20_path), str(store.pattern_path)])
 
-    # 충돌 시 reset --hard 후 유실 방지를 위해 로컬 변경 상태(브리핑 완료일·종가감사·신규시그널) 스냅샷
+    # 충돌 시 reset --hard 후 유실 방지를 위해 로컬 변경 상태(브리핑 완료일·종가감사·트레일링 추적·신규시그널) 스냅샷
     local_lp = store.load_learning_profile()
     local_brief_dt = str(local_lp.get("last_closing_briefing_date") or "")
     local_today_audits: dict[str, dict[str, Any]] = {}
+    local_tracking_snaps: dict[str, dict[str, Any]] = {}
     for s in store.get_signals():
         sid = str(s.get("signal_id") or "")
         if sid and s.get("closing_audit"):
             local_today_audits[sid] = dict(s["closing_audit"])
+        tr_s = s.get("tracking") or {}
+        if sid and (tr_s.get("trailing_mode") or tr_s.get("tp1_alerted") or tr_s.get("exit_alerted") or tr_s.get("of_alert_date")):
+            local_tracking_snaps[sid] = dict(tr_s)
 
     try:
         subprocess.run(["git", "add", *paths], check=False, timeout=15)
@@ -940,7 +1002,7 @@ def _git_sync_commit_signals(
                     store._read_cache.clear()
                 for sig in new_signals:
                     store.upsert_signal(sig)
-                if local_today_audits:
+                if local_today_audits or local_tracking_snaps:
                     doc = store.load_signals_doc()
                     changed_sig = False
                     for item in doc.get("signals", []):
@@ -948,6 +1010,27 @@ def _git_sync_commit_signals(
                         if sid in local_today_audits and not item.get("closing_audit"):
                             item["closing_audit"] = local_today_audits[sid]
                             changed_sig = True
+                        if sid in local_tracking_snaps:
+                            loc_tr = local_tracking_snaps[sid]
+                            rem_tr = dict(item.get("tracking") or {})
+                            for k in (
+                                "trailing_mode", "trailing_callback_pct", "tp1_price",
+                                "trailing_armed", "tp1_alerted", "exit_alerted",
+                                "of_alert_date", "sl_settled", "sl_settled_date",
+                                "close_type", "exit_price", "realized_pct", "closed_at_kst",
+                                "early_completed",
+                            ):
+                                if loc_tr.get(k) and not rem_tr.get(k):
+                                    rem_tr[k] = loc_tr[k]
+                                    changed_sig = True
+                            for hi_k in ("trail_confirmed_high", "trail_stop_price", "mfe_pct", "max_r_multiple"):
+                                if float(loc_tr.get(hi_k) or 0.0) > float(rem_tr.get(hi_k) or 0.0):
+                                    rem_tr[hi_k] = loc_tr[hi_k]
+                                    changed_sig = True
+                            if loc_tr.get("status") == "COMPLETED" and rem_tr.get("status") != "COMPLETED":
+                                rem_tr["status"] = "COMPLETED"
+                                changed_sig = True
+                            item["tracking"] = rem_tr
                     if changed_sig:
                         store.save_signals_doc(doc)
                 if local_brief_dt:
@@ -1047,8 +1130,35 @@ def run_loop_mode(
             f"matched={res['stats']['matched_count']} new={new_cnt} ({res['elapsed_sec']}s)"
         )
 
-        # 매일 15:00~15:28 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행 (스캔 후 최신 시각 기준)
+        # 매일 정규장(09:00~15:30) 및 장직후(15:31~15:55) ACTIVE 보유 포지션 100% 트레일링·손절 실시간 추적
+        pos_updated_now = False
         post_now = datetime.now(tz=KST)
+        in_pos_track_win = (
+            (post_now.hour > 9 or (post_now.hour == 9 and post_now.minute >= 1))
+            and (post_now.hour < 15 or (post_now.hour == 15 and post_now.minute <= 55))
+        )
+        if in_pos_track_win and bool(getattr(settings, "enable_trailing_100", True)):
+            try:
+                from engines.position_tracker import track_active_positions
+
+                pos_res = track_active_positions(
+                    provider=cached_provider,
+                    storage=store,
+                    notifier=bot,
+                    now_kst=post_now,
+                    dry_run=dry_run,
+                    send_notifications=send_notifications,
+                )
+                if int(pos_res.get("updated") or 0) > 0:
+                    pos_updated_now = True
+                    print(
+                        f"[LOOP 포지션추적] checked={pos_res['checked']} updated={pos_res['updated']} "
+                        f"events={pos_res['events_sent']}"
+                    )
+            except Exception as exc:
+                logger.warning("루프 내 포지션 추적 실패: %s", sanitize_public_log(exc))
+
+        # 매일 15:00~15:28 KST 도달 시 1회 장 마감 전 최종 매수 픽 브리핑 자동 실행 (스캔 후 최신 시각 기준)
         brief_sent_now = False
         if post_now.hour == 15 and 0 <= post_now.minute <= 28:
             from engines.closing_picker import build_and_send_closing_briefing
@@ -1111,7 +1221,7 @@ def run_loop_mode(
                 except Exception as exc:
                     logger.warning("루프 내 장마감 분석 자동보완 실패: %s", sanitize_public_log(exc))
 
-        if git_sync and (new_cnt > 0 or brief_sent_now or analysis_ran_now) and not dry_run:
+        if git_sync and (new_cnt > 0 or pos_updated_now or brief_sent_now or analysis_ran_now) and not dry_run:
             _git_sync_commit_signals(store, res["signals"], include_analysis_files=analysis_ran_now)
 
         if max_iterations is not None and cycles >= max_iterations:

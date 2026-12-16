@@ -204,6 +204,13 @@ def evaluate_track_b(
         sr_res = _evaluate_sr_flip_retest(df, supply)
         if sr_res["passed"]:
             return sr_res
+        htf_res = (
+            _evaluate_htf_high_tight_flag(df, supply)
+            if bool(getattr(settings, "enable_track_b_htf", True))
+            else None
+        )
+        if htf_res and htf_res["passed"]:
+            return htf_res
         hint = (
             f"(최근 최대 양봉 +{best_near_anchor[0]:.1f}%, 거래량 {best_near_anchor[1] * 100:.0f}%)"
             if best_near_anchor
@@ -219,7 +226,10 @@ def evaluate_track_b(
             "invalidation_raw": None,
             "metrics": {},
         }
-        return sr_res if sr_res["passed_count"] >= 3 else mode1_fail
+        best_alt = sr_res
+        if htf_res and htf_res["passed_count"] > best_alt["passed_count"]:
+            best_alt = htf_res
+        return best_alt if best_alt["passed_count"] >= 3 else mode1_fail
 
     anchor = df.iloc[anchor_idx]
     anchor_mid = (float(anchor["open"]) + float(anchor["close"])) / 2.0
@@ -312,4 +322,98 @@ def evaluate_track_b(
     sr_res = _evaluate_sr_flip_retest(df, supply)
     if sr_res["passed"]:
         return sr_res
+    if bool(getattr(settings, "enable_track_b_htf", True)):
+        htf_res = _evaluate_htf_high_tight_flag(df, supply)
+        if htf_res["passed"]:
+            return htf_res
     return mode1_res
+
+
+def _evaluate_htf_high_tight_flag(df: pd.DataFrame, supply: dict[str, Any]) -> dict[str, Any]:
+    """[Tier 2-1] Track B_HTF: 선행 강세 랠리(+15%+) 후 전고점 상단(93.5%~100.5%) 초타이트 횡보·저점상향 재점화."""
+    total_checks = 4
+    if df is None or len(df) < 35:
+        return {
+            "track": "TRACK_B_PULLBACK",
+            "track_label": "Track B (HTF 고점 타이트 플래그)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["데이터 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "HTF_PULLBACK"},
+        }
+
+    row = df.iloc[-1]
+    close_today = float(row["close"])
+    open_today = float(row["open"])
+    vol_today = float(row["volume"])
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    ma20 = float(row["ma20"]) if pd.notna(row.get("ma20")) else 0.0
+    ma20_prev5 = float(df["ma20"].iloc[-6]) if pd.notna(df["ma20"].iloc[-6]) else 0.0
+    vol_ma20_prev = (
+        float(row["vol_ma20_prev"])
+        if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
+        else (float(row["vol_ma20"]) if pd.notna(row.get("vol_ma20")) else 0.0)
+    )
+
+    pre_20 = df.iloc[-21:-1]
+    high_20_prev = float(pre_20["high"].max())
+    low_20_prev = float(pre_20["low"].min())
+    impulse_pct = ((high_20_prev - low_20_prev) / max(low_20_prev, 1e-8)) * 100.0
+    impulse_atr = (high_20_prev - low_20_prev) / max(atr14, 1e-12)
+
+    low_8_htf = float(df.iloc[-9:-1]["low"].min())
+    low_4_rec = float(df.iloc[-5:-1]["low"].min())
+    low_4_prev = float(df.iloc[-9:-5]["low"].min())
+
+    failed: list[str] = []
+    # 1. 선행 강세 임펄스 + 20MA 상승 추세
+    if not ((impulse_pct >= 15.0 or impulse_atr >= 3.5) and ma20 > 0 and close_today >= ma20 and ma20 >= ma20_prev5):
+        failed.append(f"HTF 선행 랠리/추세 미달 (+{impulse_pct:.1f}%)")
+
+    # 2. 전고점 상단 초타이트 횡보 + 저점 상향(Higher Low)
+    tight_ok = (
+        (high_20_prev * 0.935 <= close_today <= high_20_prev * 1.01)
+        and (low_8_htf >= high_20_prev * 0.91)
+        and (low_4_rec >= low_4_prev * 0.995)
+    )
+    if not tight_ok:
+        failed.append("고점 상단 타이트 횡보·저점상향 미달")
+
+    # 3. 건전한 재점화 양봉 + 거래량 확장 + PPO 개선
+    vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
+    uwick = float(row.get("upper_wick_ratio", 0.0))
+    ppo_h_now = float(row.get("ppo_hist") or 0.0)
+    ppo_h_prev = float(df["ppo_hist"].iloc[-2]) if "ppo_hist" in df.columns else ppo_h_now
+    if not (close_today > open_today and uwick <= 0.42 and vol_ratio >= 1.25 and ppo_h_now >= ppo_h_prev):
+        failed.append("HTF 재점화 양봉·거래량·PPO 미달")
+
+    # 4. 수급 뒷받침
+    frgn_3d = int(supply.get("frgn_3d", 0))
+    orgn_3d = int(supply.get("orgn_3d", 0))
+    frgn_today = int(supply.get("frgn_today", 0))
+    orgn_today = int(supply.get("orgn_today", 0))
+    total_5d = int(supply.get("total_5d", 0))
+    if not ((frgn_3d + orgn_3d > 0) or (frgn_today + orgn_today > 0) or (total_5d > 0)):
+        failed.append("외인·기관 수급 미확인")
+
+    raw_stop = min(low_4_rec, float(row["low"]))
+    max_risk_floor = close_today * (1.0 - settings.track_b_max_risk_pct / 100.0)
+    inval = max(raw_stop, min(float(row["low"]), close_today - atr14)) if raw_stop < max_risk_floor else raw_stop
+    return {
+        "track": "TRACK_B_PULLBACK",
+        "track_label": "Track B (HTF 고점 타이트 플래그)",
+        "passed": len(failed) == 0,
+        "passed_count": total_checks - len(failed),
+        "total_checks": total_checks,
+        "failed_reasons": failed,
+        "invalidation_raw": round(inval, 2),
+        "metrics": {
+            "sub_mode": "HTF_PULLBACK",
+            "impulse_pct": round(impulse_pct, 1),
+            "high_20_prev": round(high_20_prev, 2),
+            "low_4_rec": round(low_4_rec, 2),
+            "reignite_vol_pct": round(vol_ratio * 100.0, 1),
+        },
+    }

@@ -5,7 +5,12 @@ from typing import Any
 import pandas as pd
 
 from config.settings import settings
-from indicators.technicals import compute_vcp_contraction_ratio, evaluate_squeeze_and_cvd
+from indicators.technicals import (
+    compute_vcp_contraction_ratio,
+    evaluate_squeeze_and_cvd,
+    evaluate_stealth_accumulation,
+    evaluate_true_box_breakout,
+)
 
 
 def evaluate_track_a(
@@ -64,12 +69,23 @@ def evaluate_track_a(
     if not trend_aligned:
         failed.append("이동평균 정배열/60MA 추세 미충족")
 
-    # 2. VCP 변동성 수축 OR TTM Squeeze(BB<KC 응축 발사 + 15일 박스 상단 돌파 & 완만한 변동성 수축)
+    # 2. VCP 변동성 수축 OR TTM Squeeze OR 최장 진성 박스 다중 검증 돌파
     avg_5, avg_20, vcp_ratio = compute_vcp_contraction_ratio(df)
     sq_cvd = evaluate_squeeze_and_cvd(df)
+    true_box = (
+        evaluate_true_box_breakout(df)
+        if bool(getattr(settings, "enable_true_box_bonus", True))
+        else {"passed": False, "note": ""}
+    )
+    stealth = (
+        evaluate_stealth_accumulation(df, supply)
+        if bool(getattr(settings, "enable_stealth_accum_bonus", True))
+        else {"passed": False, "note": ""}
+    )
     squeeze_ok = bool(
         vcp_ratio <= settings.track_a_vcp_ratio_max
         or (sq_cvd["ttm_fired"] and vcp_ratio <= 0.92 and close_today >= pivot_high_15d * 0.995)
+        or (true_box["passed"] and vcp_ratio <= 0.95)
     )
     if not squeeze_ok:
         failed.append(
@@ -130,7 +146,11 @@ def evaluate_track_a(
     track_lbl = (
         "Track A (VCP·TTM 스퀴즈 발사)"
         if sq_cvd["ttm_fired"]
-        else ("Track A (VCP·CVD 매집 돌파)" if sq_cvd["cvd_absorption"] else "Track A (VCP 타이트 돌파)")
+        else (
+            "Track A (진성박스 VCP 돌파)"
+            if true_box["passed"]
+            else ("Track A (VCP·CVD 매집 돌파)" if sq_cvd["cvd_absorption"] else "Track A (VCP 타이트 돌파)")
+        )
     )
     return {
         "track": "TRACK_A_VCP",
@@ -147,6 +167,10 @@ def evaluate_track_a(
             "ttm_fired": sq_cvd["ttm_fired"],
             "was_squeezed": sq_cvd["was_squeezed"],
             "cvd_absorption": sq_cvd["cvd_absorption"],
+            "true_box_ok": bool(true_box["passed"]),
+            "true_box_note": str(true_box.get("note") or ""),
+            "stealth_accum_ok": bool(stealth["passed"]),
+            "stealth_accum_note": str(stealth.get("note") or ""),
             "ppo": round(float(row.get("ppo") or 0.0), 2),
             "dry_vol_pct": round(dry_ratio * 100.0, 1),
             "breakout_vol_pct": round(vol_ratio * 100.0, 1),

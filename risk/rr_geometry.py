@@ -23,6 +23,72 @@ def _max_risk_limit_for_track(track: str) -> float:
     return settings.track_c_max_risk_pct
 
 
+def compute_structural_tp_levels(
+    df: pd.DataFrame,
+    entry_tick: int,
+    inval_tick: int,
+    nearest_res: int | None,
+    is_blue_sky: bool,
+    market_regime: str = "NORMAL",
+) -> list[dict[str, Any]]:
+    """종목별 차트 구조(40일 파동폭·ATR14·1R배수·상단 매물대) 기반 동적 다단계 TP1~TP3 산출.
+
+    약세장(WEAK)에서는 바이비트 베어-바운스 방어 원칙에 따라 목표 폭을 0.78x로 보수적 축소한다.
+    """
+    if entry_tick <= 0 or inval_tick <= 0 or entry_tick <= inval_tick:
+        return []
+
+    risk_krw = float(entry_tick - inval_tick)
+    reg_u = str(market_regime or "NORMAL").upper()
+    tp_mult = float(getattr(settings, "weak_regime_tp_mult", 0.78)) if reg_u == "WEAK" else 1.0
+
+    atr14 = (
+        float(df["atr14"].iloc[-1])
+        if (df is not None and not df.empty and "atr14" in df.columns and pd.notna(df["atr14"].iloc[-1]) and float(df["atr14"].iloc[-1]) > 0)
+        else (entry_tick * 0.035)
+    )
+    if df is not None and len(df) >= 20:
+        win40 = df.iloc[:-1].tail(40)
+        swing_span = max(float(win40["high"].max()) - float(win40["low"].min()), atr14 * 3.0)
+    else:
+        swing_span = atr14 * 4.0
+
+    # 종목별 구조적 목표 폭(파동 확장 · ATR · R배수 결합 후 약세장 0.78x 반영)
+    raw_up1 = min(max(entry_tick * 0.08, min(risk_krw * 2.5, swing_span * 0.618, atr14 * 3.0)), entry_tick * 0.14) * tp_mult
+    raw_up2 = max(raw_up1 * 1.45, min(max(risk_krw * 4.0, swing_span * 1.0, atr14 * 5.0), entry_tick * 0.26) * tp_mult)
+    raw_up3 = max(raw_up2 * 1.35, min(max(risk_krw * 6.0, swing_span * 1.618, atr14 * 8.0), entry_tick * 0.45) * tp_mult)
+
+    tp1_p = round_to_tick(entry_tick + raw_up1, mode="nearest")
+    tp2_p = round_to_tick(entry_tick + raw_up2, mode="nearest")
+    tp3_p = round_to_tick(entry_tick + raw_up3, mode="nearest")
+
+    # 상단 매물대 저항이 존재하는 경우 TP 상한을 저항 구조에 정렬
+    if (not is_blue_sky) and nearest_res is not None and int(nearest_res) > entry_tick:
+        res_p = int(nearest_res)
+        if tp1_p >= res_p:
+            tp1_p = res_p
+            tp2_p = round_to_tick(res_p + max(risk_krw * 1.5, atr14 * 2.0) * tp_mult, mode="nearest")
+            tp3_p = round_to_tick(tp2_p + max(risk_krw * 2.0, atr14 * 2.5) * tp_mult, mode="nearest")
+        elif tp2_p >= res_p:
+            tp2_p = res_p
+            tp3_p = round_to_tick(res_p + max(risk_krw * 2.0, atr14 * 2.5) * tp_mult, mode="nearest")
+        elif tp3_p > res_p * 1.25:
+            tp3_p = round_to_tick(res_p * 1.20, mode="down")
+
+    # 단조 증가(TP1 < TP2 < TP3) 보장
+    if tp2_p <= tp1_p:
+        tp2_p = round_to_tick(tp1_p * 1.06, mode="up")
+    if tp3_p <= tp2_p:
+        tp3_p = round_to_tick(tp2_p * 1.08, mode="up")
+
+    levels: list[dict[str, Any]] = []
+    for idx, (label, px) in enumerate((("TP1", tp1_p), ("TP2", tp2_p), ("TP3", tp3_p)), start=1):
+        pct = round(((px - entry_tick) / entry_tick) * 100.0, 1)
+        r_mult = round((px - entry_tick) / max(risk_krw, 1e-8), 2)
+        levels.append({"level": idx, "label": label, "price": int(px), "pct": pct, "r_mult": r_mult})
+    return levels
+
+
 def evaluate_rr_geometry(
     df: pd.DataFrame,
     entry_price: float,
@@ -31,6 +97,7 @@ def evaluate_rr_geometry(
     impulse_start_idx: int | None = None,
     min_rr_override: float | None = None,
     risk_mult: float = 1.0,
+    market_regime: str = "NORMAL",
 ) -> dict[str, Any]:
     """1:3 손익비 성립 여부를 기하학(구조적 리스크 + 상단 매물대 공백)으로 사전 검증한다."""
     max_risk_pct = round(_max_risk_limit_for_track(track) * float(risk_mult), 2)
@@ -138,6 +205,20 @@ def evaluate_rr_geometry(
     if projected_rr < eff_min_rr:
         failed.append(f"예상 손익비 미달 (1:{projected_rr:.2f} < 1:{eff_min_rr:.1f})")
 
+    structural_tp_levels = compute_structural_tp_levels(
+        df=df,
+        entry_tick=entry_tick,
+        inval_tick=inval_tick,
+        nearest_res=nearest_res,
+        is_blue_sky=is_blue_sky,
+        market_regime=market_regime,
+    )
+    tp_regime_mult = (
+        float(getattr(settings, "weak_regime_tp_mult", 0.78))
+        if str(market_regime or "NORMAL").upper() == "WEAK"
+        else 1.0
+    )
+
     base_resp.update(
         {
             "passed": len(failed) == 0,
@@ -148,6 +229,8 @@ def evaluate_rr_geometry(
             "clear_upside_pct": clear_upside_pct,
             "projected_rr": projected_rr,
             "is_blue_sky": is_blue_sky,
+            "structural_tp_levels": structural_tp_levels,
+            "tp_regime_mult": tp_regime_mult,
         }
     )
     return base_resp

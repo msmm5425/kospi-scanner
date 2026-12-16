@@ -170,6 +170,26 @@ class Settings:
     analyze_time_kst: str = "15:53"
     weekly_report_time_kst: str = "금 16:30"
 
+    # 고도화 Tier 1/2 전략·오더플로우·트레일링 스탑 설정 (공개 중립 기본값 — Secret 오버라이드 지원)
+    max_flat_bar_pct: float = 10.0                  # 최근 40봉 중 평탄봉(high==low/거래0) 상한(%)
+    enable_orderflow_shield: bool = True            # KRX 장중 체결강도·프로그램 오더플로우 방패
+    orderflow_profit_alert_min_mfe_pct: float = 20.0  # 고수익권 매도압력 참고 경보 최소 수익률(%)
+    enable_true_box_bonus: bool = True              # 최장 진성 박스 다중 검증 가점
+    enable_stealth_accum_bonus: bool = True         # 사전 초타이트 횡보 스텔스 매집 가점
+    enable_track_b_htf: bool = True                 # Track B 고점 근접 타이트 플래그(HTF)
+    enable_track_c_atr: bool = True                 # Track C 변동성 정규화 ATR 눌림목
+    weak_regime_leader_min_rs_pct: float = 8.0      # 약세장 탄력 리더 최소 RS20(%)
+    weak_regime_tp_mult: float = 0.78               # 약세장 보수적 TP 배수(0.78x)
+    track_d_dna_min_rs_20d: float = 6.0             # Track D 자동DNA 최소 RS20(%)
+    track_d_dna_min_chg_pct: float = 3.5            # Track D 자동DNA 최소 당일 상승률(%)
+    track_d_dna_max_marcap_krw: int = 3_000_000_000_000  # Track D 자동DNA 최대 시총(3조 원)
+    enable_trailing_100: bool = True                # TP1 발동 후 100% 전량 트레일링 스탑 추적
+    trailing_100_callback_pct: float = 10.0         # 기본 트레일링 콜백(%)
+    trailing_100_min_callback_pct: float = 8.0      # ATR 연동 최소 콜백(%)
+    trailing_100_max_callback_pct: float = 12.0     # ATR 연동 최대 콜백(%)
+    trailing_100_tp1_pct: float = 10.0              # TP1 발동 수익률(%)
+    trailing_100_tp1_r_mult: float = 2.5            # TP1 발동 R배수(min(10%, 2.5R))
+
 
 settings = Settings()
 
@@ -215,6 +235,16 @@ _STRATEGY_PARAM_CASTERS: dict[str, type] = {
     "resistance_lookback_days": int,
     "cooldown_trading_days": int,
     "premarket_max_gap_over_ceiling_pct": float,
+    "max_flat_bar_pct": float,
+    "weak_regime_leader_min_rs_pct": float,
+    "weak_regime_tp_mult": float,
+    "track_d_dna_min_rs_20d": float,
+    "track_d_dna_min_chg_pct": float,
+    "track_d_dna_max_marcap_krw": int,
+    "trailing_100_callback_pct": float,
+    "trailing_100_tp1_pct": float,
+    "trailing_100_tp1_r_mult": float,
+    "orderflow_profit_alert_min_mfe_pct": float,
 }
 
 
@@ -272,6 +302,16 @@ def apply_strategy_params_override(
         "resistance_lookback_days": (30, 300),
         "cooldown_trading_days": (1, 30),
         "premarket_max_gap_over_ceiling_pct": (0.0, 10.0),
+        "max_flat_bar_pct": (2.0, 40.0),
+        "weak_regime_leader_min_rs_pct": (0.0, 40.0),
+        "weak_regime_tp_mult": (0.50, 1.00),
+        "track_d_dna_min_rs_20d": (-5.0, 30.0),
+        "track_d_dna_min_chg_pct": (1.0, 15.0),
+        "track_d_dna_max_marcap_krw": (200_000_000_000, 20_000_000_000_000),
+        "trailing_100_callback_pct": (5.0, 20.0),
+        "trailing_100_tp1_pct": (5.0, 25.0),
+        "trailing_100_tp1_r_mult": (1.5, 5.0),
+        "orderflow_profit_alert_min_mfe_pct": (10.0, 60.0),
     }
     for key, caster in _STRATEGY_PARAM_CASTERS.items():
         if key in data and data[key] is not None:

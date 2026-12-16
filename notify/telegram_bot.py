@@ -78,7 +78,16 @@ def format_signal_message(signal: dict[str, Any]) -> str:
             )
 
     turn_part = f" | 시총회전율 {turn_mc_pct:.1f}%" if turn_mc_pct > 0 else ""
-    mtf_line = f"▪ MTF 검증: {mtf_status}\n" if mtf_status else ""
+    of_badge = str(snap.get("orderflow_badge") or "").strip()
+    box_tags = [str(x) for x in (snap.get("box_stealth_tags") or []) if x]
+    mtf_extra = []
+    if mtf_status:
+        mtf_extra.append(mtf_status)
+    if of_badge and of_badge != "⚪중립":
+        mtf_extra.append(f"수급방패 {of_badge}")
+    if box_tags:
+        mtf_extra.append(" · ".join(box_tags))
+    mtf_line = f"▪ MTF 검증: {' | '.join(mtf_extra)}\n" if mtf_extra else ""
 
     quality_line = ""
     if "ppo_1d" in snap and snap.get("ppo_1d") is not None:
@@ -166,6 +175,18 @@ def format_signal_message(signal: dict[str, Any]) -> str:
                     f"TP2 {tp2_20_p:,}원(+20%) ~ {tp_3r_p:,}원(3R) / 상단 {tp3_p:,}원(+30%)\n"
                 )
 
+    struct_tp_line = ""
+    struct_tps = rr.get("structural_tp_levels") or []
+    if struct_tps and isinstance(struct_tps, list):
+        tp_bits = " / ".join(
+            f"{t.get('label', 'TP')} {int(t['price']):,}원(+{float(t['pct']):.1f}%)"
+            for t in struct_tps[:3]
+            if isinstance(t, dict) and t.get("price")
+        )
+        if tp_bits:
+            weak_tag = " · 약세장 0.78x" if float(rr.get("tp_regime_mult") or 1.0) < 0.95 else ""
+            struct_tp_line = f"• 구조적 목표가({('블루스카이' if is_blue_sky else '매물대정렬')}{weak_tag}): {tp_bits}\n"
+
     if p4 and p4.get("sl_price"):
         tp_parts = " / ".join(
             f"{t['price']:,}원(+{t['pct']:.0f}%)" for t in (p4.get("tp_levels") or [])
@@ -174,7 +195,7 @@ def format_signal_message(signal: dict[str, Any]) -> str:
             f"🎯 손익비 · 실측 확정 SL/TP (Phase 4 · 정규장 기준)\n"
             f"{entry_band_line}"
             f"• 확정 손절: {int(p4['sl_price']):,}원 ({p4['sl_pct']:+.2f}%) | 분할 익절: {tp_parts}\n"
-            f"• 1차 도달 시 본절 보호 | 예상 R:R = 1 : {proj_rr:.2f} | ATR(14): {atr14_pct:.2f}%"
+            f"• 1차 도달 시 100% 전량 트레일링 보호 | 예상 R:R = 1 : {proj_rr:.2f} | ATR(14): {atr14_pct:.2f}%"
         )
     else:
         rr_section = (
@@ -182,6 +203,7 @@ def format_signal_message(signal: dict[str, Any]) -> str:
             f"{entry_band_line}"
             f"• 구조적 무효화 기준선(1R): {inval_p:,}원 (-{risk_pct:.2f}%)\n"
             f"{tp_guide_line}"
+            f"{struct_tp_line}"
             f"• 상단 매물대 공백: {upside_line} | 예상 R:R = 1 : {proj_rr:.2f}\n"
             f"• 14일 ATR: {atr14_pct:.2f}%"
         )
@@ -254,6 +276,13 @@ def format_top20_analysis_message(
                 f"거래량>={dna_f.get('launch_vol_min', 0):.1f}x ({dna_f.get('sample_count', 0)}표본)"
             )
         adjs = learning_result.get("adjustments") or []
+        aut = learning_result.get("autopsy_summary") or {}
+        aut_tot = int(aut.get("toxic_breakout", 0)) + int(aut.get("early_entry", 0)) + int(aut.get("neutral_chop", 0))
+        if aut_tot > 0:
+            lines.append(
+                f"• 사후 부검: 가짜돌파 {aut.get('toxic_breakout', 0)}건 / "
+                f"조기진입 {aut.get('early_entry', 0)}건 / 횡보 {aut.get('neutral_chop', 0)}건"
+            )
         if adjs:
             lines.append("• 오늘의 자동 보정: " + " / ".join(adjs[:3]))
         else:
@@ -473,6 +502,51 @@ def format_scan_diagnostic_summary(scan_result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def format_position_event_message(signal: dict[str, Any], event: dict[str, Any]) -> str:
+    """실시간 100% 트레일링 스탑 · 1R 손절 이탈 · 고수익 매도압력 텔레그램 경보 포맷터."""
+    name = str(signal.get("name") or "")
+    code = str(signal.get("code") or "").zfill(6)
+    mkt = str(signal.get("market") or (signal.get("snapshot") or {}).get("market") or "KOSPI").upper()
+    entry_p = int(round(float(signal.get("entry_price") or 0)))
+    ev_type = str(event.get("event_type") or "")
+
+    if ev_type == "TP1_TRAILING_ARMED":
+        return (
+            f"🎯 [{mkt} TP1 도달 · 100% 트레일링 가동] {name} ({code})\n"
+            f"▪ 진입가: {entry_p:,}원 → 현재가: {int(event.get('price') or 0):,}원 (최고 +{float(event.get('mfe_pct') or 0.0):.1f}%)\n"
+            f"▪ 100% 전량 트레일링 방어선: {int(event.get('trail_stop') or 0):,}원 "
+            f"(확정고점 {int(event.get('trail_high') or 0):,}원 대비 -{float(event.get('callback_pct') or 10.0):.1f}%)\n"
+            f"• 부분 익절 없이 대시세 전량 추격 · 확정 5분봉 기준 방어선 자동 상향"
+        )
+    if ev_type == "TRAILING_100_EXIT":
+        realized = float(event.get("realized_pct") or 0.0)
+        icon = "🏆" if realized > 0 else "🛡️"
+        title = "100% 트레일링 수익 확정" if realized > 0 else "100% 트레일링 본절 마감"
+        return (
+            f"{icon} [{mkt} {title}] {name} ({code})\n"
+            f"▪ 진입가: {entry_p:,}원 → 청산가: {int(event.get('price') or 0):,}원 "
+            f"(실현 {realized:+.2f}% · 비용 0.35% 반영)\n"
+            f"▪ 최고 도달: {int(event.get('trail_high') or 0):,}원 (+{float(event.get('mfe_pct') or 0.0):.1f}% / {float(event.get('max_r') or 0.0):.2f}R)\n"
+            f"• 자동학습 표본 즉시 반영 완료"
+        )
+    if ev_type == "STOP_LOSS_BREACHED":
+        return (
+            f"🚨 [{mkt} 구조적 1R 손절선 이탈] {name} ({code})\n"
+            f"▪ 진입가: {entry_p:,}원 → 이탈가: {int(event.get('price') or 0):,}원 "
+            f"(기준선 {int(event.get('stop_price') or 0):,}원 | {float(event.get('realized_pct') or 0.0):+.2f}%)\n"
+            f"▪ 이탈 전 최고 MFE: +{float(event.get('mfe_pct') or 0.0):.1f}%\n"
+            f"• D+3 사후 부검(가짜돌파 vs 조기진입) 후 자동학습에 반영됩니다."
+        )
+    if ev_type == "ORDERFLOW_PROFIT_ALERT":
+        return (
+            f"⚠️ [{mkt} 고수익권 매도압력 참고 경보] {name} ({code})\n"
+            f"▪ 현재가: {int(event.get('price') or 0):,}원 (최고 +{float(event.get('mfe_pct') or 0.0):.1f}%)\n"
+            f"▪ 감지 상태: {event.get('badge') or '🔴매도압력'} — {event.get('reason') or ''}\n"
+            f"• 참고 경보(ALERT_ONLY): 기존 100% 트레일링 방어선({int(event.get('trail_stop') or 0):,}원)은 그대로 유지"
+        )
+    return f"ℹ️ [{mkt} 포지션 알림] {name} ({code}): {ev_type}"
+
+
 class TelegramNotifier:
     """주식 전용 텔레그램 전송기 (KOSPI_TELEGRAM_TOKEN / CHAT_ID 분리 사용)."""
 
@@ -574,3 +648,6 @@ class TelegramNotifier:
 
     def send_closing_briefing(self, briefing: dict[str, Any]) -> bool:
         return self.send_text(format_closing_briefing_message(briefing))
+
+    def send_position_event(self, signal: dict[str, Any], event: dict[str, Any]) -> bool:
+        return self.send_text(format_position_event_message(signal, event))

@@ -445,15 +445,27 @@ def _update_toxic_patterns_bayesian(
         tr_group = _track_group(str(sig.get("track") or ""))
         regime = str((sig.get("snapshot") or {}).get("market_regime") or "NORMAL").upper()
         key = f"{tr_group}|{regime}"
-        # 완료 시점(D+10 ≈ 14달력일) 보정: 막 완료된 시그널이 즉시 50% 감쇠되지 않도록 완료 기준 반감기 적용
+        # 완료 시점(조기 부검 완료 시 실제 경과일, 일반 D+10은 14달력일) 보정
+        tr_meta = sig.get("tracking") or {}
         try:
             d_sig = datetime.strptime(str(sig.get("signal_date") or as_of_date)[:10], "%Y-%m-%d").date()
             d_ref = datetime.strptime(str(as_of_date)[:10], "%Y-%m-%d").date()
-            eff_age = max(0, (d_ref - d_sig).days - 14)
+            settle_pad = 5 if tr_meta.get("early_completed") else 14
+            eff_age = max(0, (d_ref - d_sig).days - settle_pad)
             w = float(0.5 ** (eff_age / 21.0))
         except ValueError:
             w = 0.5
-        lost = 0.0 if _is_winner(sig) else 1.0
+        if _is_winner(sig):
+            lost = 0.0
+        else:
+            # 사후 부검 가중치: 진짜 가짜돌파(1.0) vs 횡보(0.6) vs 흔들기 후 급반등 조기진입(0.25)
+            aut_type = str(tr_meta.get("autopsy_type") or "").upper()
+            if aut_type == "EARLY_ENTRY":
+                lost = 0.25
+            elif aut_type == "NEUTRAL_CHOP":
+                lost = 0.60
+            else:
+                lost = 1.0
         bucket = groups.setdefault(key, {"count": 0.0, "eff_n": 0.0, "eff_losses": 0.0})
         bucket["count"] += 1.0
         bucket["eff_n"] += w
@@ -644,11 +656,29 @@ def run_auto_learning(
         else 0.0
     )
 
+    autopsy_counts = {"toxic_breakout": 0, "early_entry": 0, "neutral_chop": 0}
+    for sig in effective_completed:
+        at = str((sig.get("tracking") or {}).get("autopsy_type") or "").upper()
+        if at == "TOXIC_BREAKOUT":
+            autopsy_counts["toxic_breakout"] += 1
+        elif at == "EARLY_ENTRY":
+            autopsy_counts["early_entry"] += 1
+        elif at == "NEUTRAL_CHOP":
+            autopsy_counts["neutral_chop"] += 1
+    sl_pending_autopsy = sum(
+        1
+        for s in live_signals
+        if (s.get("tracking") or {}).get("status") == "ACTIVE"
+        and bool((s.get("tracking") or {}).get("stopped_out") or (s.get("tracking") or {}).get("sl_settled"))
+    )
+
     profile["learning_days"] = learning_days
+    profile["autopsy_summary"] = autopsy_counts
     profile["sample_counts"] = {
         "live_total": len(live_signals),
         "live_completed": len(live_completed),
         "live_winners": len(live_winners),
+        "sl_pending_autopsy": sl_pending_autopsy,
         "bootstrap_completed": len(bootstrap_completed),
         "effective_completed": len(effective_completed),
         "effective_winners": len(effective_winners),
@@ -694,6 +724,7 @@ def run_auto_learning(
         "promoted_track_d_patterns": profile["promoted_track_d_patterns"],
         "dynamic_dna_formula": profile.get("dynamic_dna_formula") or {},
         "toxic_patterns": profile.get("toxic_patterns") or {},
+        "autopsy_summary": autopsy_counts,
         "phase4_policy": profile["phase4_policy"],
         "just_activated_phase4": just_activated_phase4,
         "adaptive_params": profile["adaptive_params"],

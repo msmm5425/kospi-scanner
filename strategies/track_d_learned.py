@@ -5,7 +5,12 @@ from typing import Any
 import pandas as pd
 
 from config.settings import settings
-from indicators.technicals import compute_bb_squeeze_percentile, evaluate_squeeze_and_cvd
+from indicators.technicals import (
+    compute_bb_squeeze_percentile,
+    evaluate_squeeze_and_cvd,
+    evaluate_stealth_accumulation,
+    evaluate_true_box_breakout,
+)
 
 _PATTERN_LABELS = {
     "BB_EXTREME_SQUEEZE": "볼린저 극수축 돌파",
@@ -21,8 +26,10 @@ def _eval_dynamic_dna_pattern(
     df: pd.DataFrame,
     supply: dict[str, Any],
     dna_formula: dict[str, Any] | None,
+    rs_20d: float | None = None,
+    marcap_krw: float | None = None,
 ) -> dict[str, Any] | None:
-    """TOP 20 런치패드 DNA 백분위 공식 기반 동적 백업 패턴 평가."""
+    """TOP 20 런치패드 DNA 백분위 공식 기반 동적 백업 패턴 평가 (+ 실전 노이즈 품질 컷)."""
     if not dna_formula or not dna_formula.get("enabled"):
         return None
     if df is None or len(df) < 35:
@@ -34,6 +41,18 @@ def _eval_dynamic_dna_pattern(
     open_today = float(row["open"])
     prev_close = float(prev["close"])
     vol_today = float(row["volume"])
+    chg_today_pct = ((close_today - prev_close) / max(prev_close, 1e-8)) * 100.0
+
+    # 실전 오답 분석 기반 Track D DNA 품질 컷: 저탄력·저RS·초대형 저베타주 노이즈 차단
+    min_dna_chg = float(getattr(settings, "track_d_dna_min_chg_pct", 3.5))
+    if chg_today_pct < min_dna_chg:
+        return None
+    min_dna_rs = float(getattr(settings, "track_d_dna_min_rs_20d", 6.0))
+    if rs_20d is not None and float(rs_20d) < min_dna_rs:
+        return None
+    max_dna_mc = int(getattr(settings, "track_d_dna_max_marcap_krw", 3_000_000_000_000))
+    if marcap_krw is not None and float(marcap_krw) > 0 and float(marcap_krw) > max_dna_mc:
+        return None
     vol_ma20_prev = (
         float(row["vol_ma20_prev"])
         if pd.notna(row.get("vol_ma20_prev")) and float(row["vol_ma20_prev"]) > 0
@@ -71,6 +90,16 @@ def _eval_dynamic_dna_pattern(
         return None
 
     sq_cvd = evaluate_squeeze_and_cvd(df)
+    true_box = (
+        evaluate_true_box_breakout(df)
+        if bool(getattr(settings, "enable_true_box_bonus", True))
+        else {"passed": False, "note": ""}
+    )
+    stealth = (
+        evaluate_stealth_accumulation(df, supply)
+        if bool(getattr(settings, "enable_stealth_accum_bonus", True))
+        else {"passed": False, "note": ""}
+    )
     supply_ok = (int(supply.get("frgn_3d", 0)) + int(supply.get("orgn_3d", 0)) > 0) or (int(supply.get("frgn_today", 0)) + int(supply.get("orgn_today", 0)) > 0) or (int(supply.get("total_5d", 0)) > 0)
     if not (supply_ok or sq_cvd["cvd_absorption"]):
         return None
@@ -90,6 +119,10 @@ def _eval_dynamic_dna_pattern(
             "pre_vol_dry": round(pre_dry, 2),
             "vol_ratio_x": round(vol_ratio, 2),
             "dominant_tag": dna_formula.get("dominant_tag", "TOP20 DNA"),
+            "true_box_ok": bool(true_box["passed"]),
+            "true_box_note": str(true_box.get("note") or ""),
+            "stealth_accum_ok": bool(stealth["passed"]),
+            "stealth_accum_note": str(stealth.get("note") or ""),
         },
     }
 
@@ -167,6 +200,8 @@ def evaluate_track_d(
     supply: dict[str, Any],
     promoted_patterns: list[str] | None = None,
     dna_formula: dict[str, Any] | None = None,
+    rs_20d: float | None = None,
+    marcap_krw: float | None = None,
 ) -> dict[str, Any]:
     """자동 학습(AutoLearner)으로 승격된 Track D 신규 패턴 + 동적 TOP20 DNA 공식을 평가한다."""
     patterns = [str(p).upper() for p in (promoted_patterns or []) if str(p).upper() in _PATTERN_LABELS and str(p).upper() != "DYNAMIC_DNA"]
@@ -210,7 +245,13 @@ def evaluate_track_d(
             }
 
     if dna_enabled:
-        hit_dna = _eval_dynamic_dna_pattern(df, supply, dna_formula)
+        hit_dna = _eval_dynamic_dna_pattern(
+            df,
+            supply,
+            dna_formula,
+            rs_20d=rs_20d,
+            marcap_krw=marcap_krw,
+        )
         if hit_dna is not None:
             dom = str((hit_dna.get("metrics") or {}).get("dominant_tag") or "TOP20 DNA")
             return {

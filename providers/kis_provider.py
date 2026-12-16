@@ -567,6 +567,14 @@ class KISProvider(MarketDataProvider):
         chg_pct = _safe_num(out.get("prdy_ctrt"))
         vol = _safe_num(out.get("acml_vol"))
         trading_val = _safe_num(out.get("acml_tr_pbmn"))
+        raw_cttr = out.get("tday_rltv") if out.get("tday_rltv") not in (None, "") else out.get("cttr")
+        exec_strength = _safe_num(raw_cttr, default=0.0) if raw_cttr not in (None, "") else None
+        if exec_strength is not None and exec_strength <= 0.0:
+            exec_strength = None
+        raw_pgtr = out.get("pgtr_ntby_qty")
+        program_net_qty = int(round(_safe_num(raw_pgtr))) if raw_pgtr not in (None, "") else None
+        raw_frgn = out.get("frgn_ntby_qty")
+        frgn_intraday_qty = int(round(_safe_num(raw_frgn))) if raw_frgn not in (None, "") else None
 
         reasons: list[str] = []
         if str(out.get("mang_issu_cls_code", "N")).upper() == "Y" or str(out.get("mang_issu_yn", "N")).upper() == "Y":
@@ -605,6 +613,9 @@ class KISProvider(MarketDataProvider):
             "volume": vol,
             "chg_pct": chg_pct,
             "trading_val": trading_val,
+            "exec_strength": exec_strength,
+            "program_net_qty": program_net_qty,
+            "frgn_intraday_qty": frgn_intraday_qty,
         }
 
     def get_daily_ohlcv(

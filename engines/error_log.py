@@ -80,6 +80,57 @@ def _diagnose_error_tags(
     return list(dict.fromkeys(tags))
 
 
+def _run_post_sl_autopsy(
+    post_sl_df: pd.DataFrame,
+    entry_p: float,
+    stop_p: float,
+) -> dict[str, Any]:
+    """[손절 사후 부검 v1 — Bybit postmortem.py v3.2 KRX 이식]
+
+    손절선 이탈 이후의 가격 경로를 시계열 선후 판정으로 부검하여
+    진짜 가짜돌파(TOXIC_BREAKOUT) vs 흔들기 후 반등(EARLY_ENTRY) vs 횡보(NEUTRAL_CHOP)로 분류한다.
+    """
+    if post_sl_df is None or post_sl_df.empty or entry_p <= 0 or stop_p <= 0:
+        return {
+            "autopsy_done": True,
+            "autopsy_type": "TOXIC_BREAKOUT",
+            "autopsy_rebound_from_entry_pct": 0.0,
+            "autopsy_rebound_from_sl_pct": 0.0,
+            "autopsy_drop_from_sl_pct": 0.0,
+        }
+
+    sub = post_sl_df.reset_index(drop=True)
+    highs = sub["high"].astype(float)
+    lows = sub["low"].astype(float)
+    post_high = max(float(highs.max()), stop_p)
+    post_low = min(float(lows.min()), stop_p)
+
+    rebound_from_entry = round(((post_high - entry_p) / entry_p) * 100.0, 2)
+    rebound_from_sl = round(((post_high - stop_p) / stop_p) * 100.0, 2)
+    drop_from_sl = round(((post_low - stop_p) / stop_p) * 100.0, 2)
+
+    hi_pos = int(highs.idxmax())
+    lo_pos = int(lows.idxmin())
+    crash_before_rebound = bool(drop_from_sl <= -8.0 and lo_pos < hi_pos)
+
+    if crash_before_rebound:
+        autopsy_type = "TOXIC_BREAKOUT"
+    elif rebound_from_entry >= 5.0 or rebound_from_sl >= 10.0:
+        autopsy_type = "EARLY_ENTRY"
+    elif drop_from_sl <= -8.0 or (len(sub) >= 3 and drop_from_sl <= -4.0 and rebound_from_sl < 3.0):
+        autopsy_type = "TOXIC_BREAKOUT"
+    else:
+        autopsy_type = "NEUTRAL_CHOP"
+
+    return {
+        "autopsy_done": True,
+        "autopsy_type": autopsy_type,
+        "autopsy_rebound_from_entry_pct": rebound_from_entry,
+        "autopsy_rebound_from_sl_pct": rebound_from_sl,
+        "autopsy_drop_from_sl_pct": drop_from_sl,
+    }
+
+
 def update_error_logs(
     provider: MarketDataProvider,
     storage: StorageRepo | None = None,
@@ -187,7 +238,31 @@ def update_error_logs(
             else:
                 closes_map[key] = None
 
+        prev_tr = dict(sig.get("tracking") or {})
         is_completed = days_elapsed >= settings.error_tracking_max_days
+        early_completed = False
+        autopsy_meta: dict[str, Any] = {}
+
+        # 1) 실시간 100% 트레일링 청산 건은 즉시 완료 유지
+        if str(prev_tr.get("close_type") or "").startswith("TRAILING_100_"):
+            is_completed = True
+            early_completed = bool(days_elapsed < settings.error_tracking_max_days)
+
+        # 2) 손절 확정 건은 D+3 사후 부검(또는 -8% 추가 급락 / D+10 도달) 시 즉시 완료해 자동학습 지연(2주->3일) 해소
+        if stopped_out and stop_day is not None and stop_p > 0:
+            post_sl_df = post_10.iloc[stop_day:]
+            post_sl_days = len(post_sl_df)
+            post_sl_drop = (
+                ((float(post_sl_df["low"].min()) - stop_p) / stop_p) * 100.0
+                if not post_sl_df.empty
+                else 0.0
+            )
+            if post_sl_days >= 3 or post_sl_drop <= -8.0 or is_completed:
+                autopsy_meta = _run_post_sl_autopsy(post_sl_df, entry_p=entry_p, stop_p=stop_p)
+                if not is_completed:
+                    early_completed = True
+                is_completed = True
+
         status = "COMPLETED" if is_completed else "ACTIVE"
 
         error_tags = list(sig.get("error_tags") or [])
@@ -197,21 +272,29 @@ def update_error_logs(
             error_tags = _diagnose_error_tags(sig, post_10, sig_index_df, provider)
 
         updated_sig = dict(sig)
-        updated_sig["tracking"] = {
-            "status": status,
-            "days_elapsed": days_elapsed,
-            "mfe_pct": mfe_pct,
-            "mae_pct": mae_pct,
-            "pre_mfe_mae_pct": pre_mfe_mae_pct,
-            "stopped_out": stopped_out,
-            "stop_day": stop_day,
-            "max_r_multiple": max_r,
-            "hit_10pct": hit_10,
-            "hit_20pct": hit_20,
-            "hit_30pct": hit_30,
-            "hit_3r": hit_3r,
-            "closes": closes_map,
-        }
+        next_tracking = dict(prev_tr)
+        next_tracking.update(
+            {
+                "status": status,
+                "days_elapsed": days_elapsed,
+                "mfe_pct": max(mfe_pct, float(prev_tr.get("mfe_pct") or 0.0)) if not stopped_out else mfe_pct,
+                "mae_pct": mae_pct,
+                "pre_mfe_mae_pct": pre_mfe_mae_pct,
+                "stopped_out": stopped_out,
+                "stop_day": stop_day,
+                "sl_settled": bool(stopped_out or prev_tr.get("sl_settled")),
+                "early_completed": bool(early_completed or prev_tr.get("early_completed")),
+                "max_r_multiple": max_r,
+                "hit_10pct": hit_10,
+                "hit_20pct": hit_20,
+                "hit_30pct": hit_30,
+                "hit_3r": hit_3r,
+                "closes": closes_map,
+            }
+        )
+        if autopsy_meta:
+            next_tracking.update(autopsy_meta)
+        updated_sig["tracking"] = next_tracking
         updated_sig["error_tags"] = error_tags
 
         if not dry_run:

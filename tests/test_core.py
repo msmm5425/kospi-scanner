@@ -2862,3 +2862,377 @@ def test_public_security_quant_math_path_aware_error_log_and_anti_deadlock(tmp_p
         ma_mod.default_repo = orig_repo
         ma_mod.create_provider = orig_create
         ma_mod.analyze_top20 = orig_top
+
+
+def test_bybit_grade_7_upgrades_trailing_autopsy_orderflow_and_tier2(tmp_path) -> None:
+    """바이비트 최종 업그레이드 이식 7종(#1~#7) 통합 교차검증."""
+    from engines.auto_learner import run_auto_learning
+    from engines.position_tracker import evaluate_active_position, track_active_positions
+    from indicators.orderflow_shield import evaluate_krx_orderflow_shield
+    from indicators.technicals import (
+        compute_flat_bar_pct,
+        evaluate_intraday_confirmation,
+        evaluate_stealth_accumulation,
+        evaluate_true_box_breakout,
+    )
+    from notify.telegram_bot import format_position_event_message
+    from strategies.track_b_pullback import evaluate_track_b
+    from strategies.track_c_turnaround import evaluate_track_c
+    from strategies.track_d_learned import evaluate_track_d
+
+    # --- #1) 100% 전량 트레일링 스탑 추적기 (확정 5m 워터마크 · Zero-Lookahead · SL · 고수익 경보) ---
+    base_sig = {
+        "signal_id": "20261210_053300_D",
+        "signal_date": "2026-12-10",
+        "origin": "LIVE",
+        "market": "KOSDAQ",
+        "code": "053300",
+        "name": "트레일링테스트",
+        "track": "TRACK_D_DYNAMIC_DNA",
+        "entry_price": 10_000,
+        "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0},
+        "snapshot": {"market": "KOSDAQ", "atr14_pct": 4.0, "market_regime": "NORMAL"},
+        "tracking": {"status": "ACTIVE", "mfe_pct": 0.0, "mae_pct": 0.0, "max_r_multiple": 0.0},
+        "error_tags": [],
+    }
+    # 1-a) 확정 5분봉 2구간(10개 1분봉): TP1(+10% 이상 -> 11,500) 돌파 -> 100% 트레일링 가동 -> 이후 13,000 고점 갱신 -> 11,600 이탈 청산
+    bars_trail = []
+    # 09:00~09:04: 11,500 도달(TP1 발동, trail_stop ~ 10,350)
+    for m in range(5):
+        bars_trail.append({"time": f"09{m:02d}00", "open": 10_200, "high": 11_500, "low": 10_150, "close": 11_400, "volume": 1000})
+    # 09:05~09:09: 13,000 고점 갱신(callback 10% -> trail_stop = 11,700)
+    for m in range(5, 10):
+        bars_trail.append({"time": f"09{m:02d}00", "open": 11_450, "high": 13_000, "low": 11_400, "close": 12_900, "volume": 1200})
+    # 09:10~09:14: 11,600 하락 마감 -> trail_stop(11,700) 이탈 청산
+    for m in range(10, 15):
+        bars_trail.append({"time": f"09{m:02d}00", "open": 12_800, "high": 12_850, "low": 11_550, "close": 11_600, "volume": 1500})
+    res_tr = evaluate_active_position(
+        signal=base_sig,
+        safety={"price": 11_600, "open": 10_200, "high": 13_000, "low": 10_150},
+        df_1m=pd.DataFrame(bars_trail),
+        now_kst=datetime(2026, 12, 11, 15, 35, tzinfo=KST),
+    )
+    assert res_tr["changed"] is True
+    tr_out = res_tr["signal"]["tracking"]
+    assert tr_out["trailing_armed"] is True
+    assert tr_out["close_type"] == "TRAILING_100_PROFIT"
+    assert tr_out["status"] == "COMPLETED"
+    assert tr_out["early_completed"] is True
+    assert tr_out["realized_pct"] > 10.0
+    ev_types = [e["event_type"] for e in res_tr["events"]]
+    assert "TP1_TRAILING_ARMED" in ev_types and "TRAILING_100_EXIT" in ev_types
+    msg_exit = format_position_event_message(res_tr["signal"], res_tr["events"][-1])
+    assert "100% 트레일링 수익 확정" in msg_exit
+
+    # 1-b) Zero-Lookahead: 이미 10,500 방어선 가동 중 시초 10,400 이탈 후 12,000 스파이크 -> 즉시 10,400 청산(방어선 사후 상향 금지)
+    armed_sig = dict(base_sig)
+    armed_sig["tracking"] = {
+        "status": "ACTIVE",
+        "trailing_armed": True,
+        "tp1_alerted": True,
+        "trail_confirmed_high": 11_700,
+        "trail_stop_price": 10_500,
+        "mfe_pct": 17.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 3.4,
+    }
+    bars_gap = [{"time": f"09{m:02d}00", "open": 10_400, "high": 12_000, "low": 10_350, "close": 11_900, "volume": 1000} for m in range(5)]
+    res_zl = evaluate_active_position(
+        signal=armed_sig,
+        safety={"price": 11_900, "open": 10_400, "high": 12_000, "low": 10_350},
+        df_1m=pd.DataFrame(bars_gap),
+        now_kst=datetime(2026, 12, 11, 15, 35, tzinfo=KST),
+    )
+    assert res_zl["signal"]["tracking"]["status"] == "COMPLETED"
+    assert res_zl["signal"]["tracking"]["exit_price"] == 10_400
+
+    # 1-c) 고수익권(+25%) 매도압력 참고 경보 (ALERT_ONLY: 트레일링 방어선 유지 + 1일 1회)
+    hi_sig = dict(base_sig)
+    hi_sig["tracking"] = {
+        "status": "ACTIVE",
+        "trailing_armed": True,
+        "tp1_alerted": True,
+        "trail_confirmed_high": 12_800,
+        "trail_stop_price": 11_500,
+        "mfe_pct": 28.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 5.6,
+    }
+    bars_sell = []
+    for m in range(15):
+        bars_sell.append({"time": f"10{m:02d}00", "open": 12_700, "high": 12_800, "low": 12_550, "close": 12_650, "volume": 1000})
+    for m in range(15, 30):
+        bars_sell.append({"time": f"10{m:02d}00", "open": 12_600, "high": 12_620, "low": 12_300, "close": 12_350, "volume": 1800})
+    res_alert = evaluate_active_position(
+        signal=hi_sig,
+        safety={"price": 12_350, "open": 12_700, "high": 12_800, "low": 12_300, "exec_strength": 76.0, "program_net_qty": -15000},
+        df_1m=pd.DataFrame(bars_sell),
+        now_kst=datetime(2026, 12, 11, 15, 35, tzinfo=KST),
+    )
+    assert res_alert["signal"]["tracking"]["status"] == "ACTIVE"
+    assert res_alert["signal"]["tracking"]["trail_stop_price"] == 11_500
+    assert any(e["event_type"] == "ORDERFLOW_PROFIT_ALERT" for e in res_alert["events"])
+    # 같은 날 재실행 시 중복 경보 미발생
+    res_alert2 = evaluate_active_position(
+        signal=res_alert["signal"],
+        safety={"price": 12_350, "open": 12_700, "high": 12_800, "low": 12_300, "exec_strength": 76.0, "program_net_qty": -15000},
+        df_1m=pd.DataFrame(bars_sell),
+        now_kst=datetime(2026, 12, 11, 15, 40, tzinfo=KST),
+    )
+    assert not any(e["event_type"] == "ORDERFLOW_PROFIT_ALERT" for e in res_alert2["events"])
+
+    # --- #2) 손절 D+3 사후 부검(TOXIC_BREAKOUT vs EARLY_ENTRY) & 조기 완료 + 부검 가중 베이지안 학습 ---
+    dates_au = _trading_dates(30, end="2026-12-16")
+    sig_dt_au = dates_au[-5]  # D+4 경과 (기존 D+10 미만이어도 D+1 손절 + D+3 부검으로 즉시 완료!)
+    store_au = StorageRepo(data_dir=tmp_path / "autopsy")
+    for cid, nm in (("910010", "가짜돌파주"), ("910020", "조기진입주")):
+        store_au.upsert_signal(
+            {
+                "signal_id": f"{sig_dt_au.replace('-', '')}_{cid}_D",
+                "signal_date": sig_dt_au,
+                "origin": "LIVE",
+                "market": "KOSPI",
+                "code": cid,
+                "name": nm,
+                "track": "TRACK_D_DYNAMIC_DNA",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0},
+                "snapshot": {"upper_wick_ratio": 0.12, "market_regime": "NORMAL"},
+                "tracking": {"status": "ACTIVE"},
+                "error_tags": [],
+            }
+        )
+    rows_toxic, rows_early = [], []
+    for dt in dates_au:
+        if dt <= sig_dt_au:
+            rows_toxic.append({"date": dt, "open": 9_900, "high": 10_050, "low": 9_850, "close": 10_000, "volume": 100_000, "amount": 1e9})
+            rows_early.append({"date": dt, "open": 9_900, "high": 10_050, "low": 9_850, "close": 10_000, "volume": 100_000, "amount": 1e9})
+        elif dt == dates_au[-4]:
+            # D+1: 둘 다 9,500 손절선 이탈
+            rows_toxic.append({"date": dt, "open": 9_700, "high": 9_800, "low": 9_300, "close": 9_400, "volume": 150_000, "amount": 1.4e9})
+            rows_early.append({"date": dt, "open": 9_700, "high": 9_800, "low": 9_300, "close": 9_400, "volume": 150_000, "amount": 1.4e9})
+        else:
+            # D+2~D+4: 가짜돌파주는 추가 -10% 급락 / 조기진입주는 +12% 급반등
+            rows_toxic.append({"date": dt, "open": 9_000, "high": 9_100, "low": 8_400, "close": 8_500, "volume": 160_000, "amount": 1.3e9})
+            rows_early.append({"date": dt, "open": 10_200, "high": 11_200, "low": 10_100, "close": 11_000, "volume": 180_000, "amount": 1.9e9})
+    prov_au = MockProvider(
+        universe=[],
+        ohlcv_map={"910010": pd.DataFrame(rows_toxic), "910020": pd.DataFrame(rows_early)},
+        supply_map={
+            "910010": {"frgn_today": -1000, "orgn_today": -1000, "frgn_3d": -2000, "orgn_3d": -2000, "total_5d": -4000, "pos_days_5d": 0},
+            "910020": {"frgn_today": 1000, "orgn_today": 1000, "frgn_3d": 2000, "orgn_3d": 2000, "total_5d": 4000, "pos_days_5d": 3},
+        },
+        index_df=_make_index_df(dates_au, weak=False),
+    )
+    au_res = update_error_logs(provider=prov_au, storage=store_au, as_of_date=dates_au[-1])
+    assert au_res["completed"] == 2  # D+4에 D+3 부검 조기 완료 확인!
+    au_sigs = {s["code"]: s for s in store_au.get_signals()}
+    assert au_sigs["910010"]["tracking"]["autopsy_type"] == "TOXIC_BREAKOUT"
+    assert au_sigs["910010"]["tracking"]["early_completed"] is True
+    assert au_sigs["910020"]["tracking"]["autopsy_type"] == "EARLY_ENTRY"
+
+    # 부검 가중 베이지안 학습: EARLY_ENTRY 10건은 차단되지 않고, TOXIC_BREAKOUT 10건은 차단됨
+    store_b1 = StorageRepo(data_dir=tmp_path / "bay_early")
+    store_b2 = StorageRepo(data_dir=tmp_path / "bay_toxic")
+    for k in range(10):
+        common_sig = {
+            "signal_id": f"2026121{k % 5}_{920000 + k}_C",
+            "signal_date": "2026-12-10",
+            "origin": "LIVE",
+            "market": "KOSPI",
+            "code": f"{920000 + k}",
+            "name": f"부검표본{k}",
+            "track": "TRACK_C_TURNAROUND",
+            "entry_price": 10_000,
+            "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.0},
+            "snapshot": {"market_regime": "WEAK", "upper_wick_ratio": 0.15},
+            "error_tags": ["RISK_BREACHED_EARLY"],
+        }
+        s_e = dict(common_sig, tracking={"status": "COMPLETED", "early_completed": True, "autopsy_type": "EARLY_ENTRY", "mfe_pct": 1.0, "mae_pct": -6.0, "max_r_multiple": 0.2, "hit_10pct": False, "hit_3r": False})
+        s_t = dict(common_sig, tracking={"status": "COMPLETED", "early_completed": True, "autopsy_type": "TOXIC_BREAKOUT", "mfe_pct": 1.0, "mae_pct": -12.0, "max_r_multiple": 0.2, "hit_10pct": False, "hit_3r": False})
+        store_b1.upsert_signal(s_e)
+        store_b2.upsert_signal(s_t)
+    l_early = run_auto_learning(storage=store_b1, as_of_date="2026-12-16")
+    l_toxic = run_auto_learning(storage=store_b2, as_of_date="2026-12-16")
+    assert l_early["toxic_patterns"]["TRACK_C_TURNAROUND|WEAK"]["blocked"] is False
+    assert l_toxic["toxic_patterns"]["TRACK_C_TURNAROUND|WEAK"]["blocked"] is True
+    assert l_toxic["autopsy_summary"]["toxic_breakout"] == 10
+
+    # --- #3) KRX 오더플로우 방패 6상태 + 3분 미만 진행봉 가드 ---
+    of_sell = evaluate_krx_orderflow_shield(
+        safety={"exec_strength": 78.0, "program_net_qty": -12000},
+        intraday={"available": True, "chg_15m_pct": -0.9, "is_15m_lower_high": True, "intraday_buy_vol_pct": 36.0},
+    )
+    assert of_sell["state"] == "STRONG_SELL_PRESSURE" and of_sell["veto_entry"] is True
+    of_trap = evaluate_krx_orderflow_shield(
+        safety={"exec_strength": 80.0, "program_net_qty": -9000, "frgn_intraday_qty": -5000},
+        intraday={"available": True, "chg_15m_pct": 2.1, "is_15m_lower_high": False, "intraday_buy_vol_pct": 38.0},
+    )
+    assert of_trap["state"] == "RETAIL_CHASE_TRAP" and of_trap["veto_entry"] is True
+    of_bull = evaluate_krx_orderflow_shield(
+        safety={"exec_strength": 135.0, "program_net_qty": 25000},
+        intraday={"available": True, "chg_15m_pct": 1.2, "is_15m_lower_high": False, "intraday_buy_vol_pct": 68.0},
+    )
+    assert of_bull["state"] == "SMART_MONEY_LED" and of_bull["veto_entry"] is False
+    assert evaluate_krx_orderflow_shield()["state"] == "NEUTRAL"
+
+    # 3분 진행봉 가드: 14:00~14:29 정상 상승 2개 15m 봉 + 14:30~14:31(2분 미완성) 급락 윗꼬리 2봉 -> 가드 발동으로 허위 차단 방지
+    bars_3m = []
+    for m in range(30):
+        p = 10_000.0 + m * 10.0
+        bars_3m.append({"time": (datetime(2026, 12, 16, 14, 0) + timedelta(minutes=m)).strftime("%H%M%S"), "open": p, "high": p + 20, "low": p - 10, "close": p + 15, "volume": 1000.0})
+    bars_3m.append({"time": "143000", "open": 10_310.0, "high": 10_450.0, "low": 10_280.0, "close": 10_290.0, "volume": 500.0})
+    bars_3m.append({"time": "143100", "open": 10_290.0, "high": 10_300.0, "low": 10_260.0, "close": 10_270.0, "volume": 400.0})
+    intra_g = evaluate_intraday_confirmation(pd.DataFrame(bars_3m))
+    assert intra_g["live_15m_guard_applied"] is True
+    assert intra_g["passed"] is True
+
+    # --- #4) 평탄봉(좀비 차트) 차단 필터 ---
+    dates_40 = _trading_dates(45, end="2026-12-16")
+    rows_flat = [
+        {"date": d, "open": 10_000.0, "high": 10_000.0 if i < 8 else 10_200.0, "low": 10_000.0 if i < 8 else 9_900.0, "close": 10_000.0 if i < 44 else 10_400.0, "volume": 100_000.0, "amount": 2e9}
+        for i, d in enumerate(dates_40)
+    ]
+    df_flat = compute_indicators(pd.DataFrame(rows_flat))
+    # 마지막 40봉 중 3봉만 flat이면 7.5% 통과, 8봉 flat이면 20% 차단
+    rows_flat_bad = [
+        {"date": d, "open": 10_000.0, "high": 10_000.0 if i >= 35 and i < 43 else 10_200.0, "low": 10_000.0 if i >= 35 and i < 43 else 9_900.0, "close": 10_000.0 if i < 44 else 10_400.0, "volume": 100_000.0, "amount": 2e9}
+        for i, d in enumerate(dates_40)
+    ]
+    df_flat_bad = compute_indicators(pd.DataFrame(rows_flat_bad))
+    assert compute_flat_bar_pct(df_flat_bad, window=40) == 20.0
+    gate_flat = evaluate_common_gate(df_flat_bad, _make_index_df(dates_40, weak=False), trading_val=3e9, marcap_krw=3e11)
+    assert gate_flat["passed"] is False and any("평탄봉" in r for r in gate_flat["failed_reasons"])
+
+    # --- #5) 최장 진성 박스 다중 검증 + 사전 횡보 스텔스 매집 ---
+    dates_box = _trading_dates(80, end="2026-12-16")
+    rows_box = []
+    # 36봉 박스: 상단 10,800 ~ 하단 10,000 사이를 4회 왕복 & 상단 4회 터치 + 당일 2.5x 거래량 돌파
+    wave_seq = [10_100, 10_750, 10_080, 10_780, 10_050, 10_790, 10_120, 10_770, 10_100]
+    for i, d in enumerate(dates_box):
+        if i < len(dates_box) - 37:
+            c = 10_000.0 + (i % 5) * 40.0
+            rows_box.append({"date": d, "open": c - 40, "high": c + 120, "low": c - 120, "close": c, "volume": 70_000.0, "amount": c * 70_000.0})
+        elif i < len(dates_box) - 1:
+            k = i - (len(dates_box) - 37)
+            c = float(wave_seq[k % len(wave_seq)])
+            h = 10_800.0 if c >= 10_700 else c + 80.0
+            l = 10_000.0 if c <= 10_150 else c - 80.0
+            rows_box.append({"date": d, "open": c - 30, "high": h, "low": l, "close": c, "volume": 65_000.0, "amount": c * 65_000.0})
+        else:
+            rows_box.append({"date": d, "open": 10_650.0, "high": 11_050.0, "low": 10_600.0, "close": 11_000.0, "volume": 220_000.0, "amount": 11_000.0 * 220_000.0})
+    tb_res = evaluate_true_box_breakout(compute_indicators(pd.DataFrame(rows_box)))
+    assert tb_res["passed"] is True and "진성 박스" in tb_res["note"]
+
+    rows_st = []
+    for i, d in enumerate(dates_40):
+        if i < len(dates_40) - 8:
+            c = 10_000.0 + (i % 4) * 150.0
+            rows_st.append({"date": d, "open": c - 100, "high": c + 250, "low": c - 250, "close": c, "volume": 60_000.0, "amount": c * 60_000.0})
+        elif i < len(dates_40) - 1:
+            c = 10_200.0 + (i % 2) * 30.0
+            rows_st.append({"date": d, "open": 10_180.0, "high": 10_260.0, "low": 10_140.0, "close": c, "volume": 150_000.0 if i == len(dates_40) - 3 else 55_000.0, "amount": c * 60_000.0})
+        else:
+            rows_st.append({"date": d, "open": 10_220.0, "high": 10_750.0, "low": 10_200.0, "close": 10_700.0, "volume": 210_000.0, "amount": 2.2e9})
+    st_res = evaluate_stealth_accumulation(compute_indicators(pd.DataFrame(rows_st)), {"pos_days_5d": 4, "total_5d": 50_000, "frgn_3d": 20_000, "orgn_3d": 15_000})
+    assert st_res["passed"] is True
+
+    # --- #6) Track B HTF + Track C ATR 눌림목 + 약세장 RS 리더/0.78x TP ---
+    dates_60 = _trading_dates(70, end="2026-12-16")
+    sup_ok = {"frgn_today": 10_000, "orgn_today": 12_000, "frgn_3d": 30_000, "orgn_3d": 25_000, "total_5d": 80_000, "pos_days_5d": 4}
+    rows_htf = []
+    for i, d in enumerate(dates_60):
+        if i < 50:
+            c = 10_000.0
+            rows_htf.append({"date": d, "open": 9_960, "high": 10_100, "low": 9_900, "close": c, "volume": 60_000.0, "amount": c * 60_000.0})
+        elif i < 61:
+            # 완만한 계단식 11일 +22% 랠리 (기준봉 +8% 단독봉 없이 상승 -> HTF 전용 경로 진입)
+            step = i - 49
+            c = 10_000.0 + step * 200.0
+            rows_htf.append({"date": d, "open": c - 150, "high": c + 80, "low": c - 180, "close": c, "volume": 85_000.0, "amount": c * 85_000.0})
+        elif i < 69:
+            # 8일 전고점(12,280) 상단 초타이트 횡보 + 저점 상향(최근 4일 저가 > 직전 4일 저가)
+            c = 11_950.0 if i < 65 else 12_080.0
+            l = 11_750.0 if i < 65 else 11_920.0
+            rows_htf.append({"date": d, "open": c - 30, "high": 12_180.0, "low": l, "close": c, "volume": 45_000.0, "amount": c * 45_000.0})
+        else:
+            rows_htf.append({"date": d, "open": 12_050.0, "high": 12_360.0, "low": 12_000.0, "close": 12_320.0, "volume": 160_000.0, "amount": 12_320.0 * 160_000.0})
+    htf_res = evaluate_track_b(compute_indicators(pd.DataFrame(rows_htf)), sup_ok)
+    assert htf_res["passed"] is True and htf_res["metrics"]["sub_mode"] == "HTF_PULLBACK"
+
+    rows_atr = []
+    for i, d in enumerate(dates_60):
+        if i < 42:
+            c = 20_000.0
+            rows_atr.append({"date": d, "open": 19_900, "high": 20_250, "low": 19_750, "close": c, "volume": 60_000.0, "amount": c * 60_000.0})
+        elif i <= 56:
+            # 1파 상승: 20,000 -> 22,500 (~6*ATR14, ATR~450)
+            step = (i - 41) / 15.0
+            c = 20_000.0 + 2_500.0 * step
+            rows_atr.append({"date": d, "open": c - 150, "high": c + 250, "low": c - 220, "close": c, "volume": 180_000.0, "amount": c * 180_000.0})
+        elif i < 69:
+            # ~1.8*ATR 건전 눌림(peak 22,750 -> pb_low ~21,950, 거래량 건조) + 20MA 우상향 유지
+            pb_vals = [22_520, 22_400, 22_300, 22_220, 22_170, 22_170, 22_180, 22_200, 22_220, 22_240, 22_260, 22_280]
+            c = float(pb_vals[i - 57])
+            rows_atr.append({"date": d, "open": c + 60, "high": c + 220, "low": c - 220, "close": c, "volume": 50_000.0, "amount": c * 50_000.0})
+        else:
+            rows_atr.append({"date": d, "open": 22_280.0, "high": 22_750.0, "low": 22_200.0, "close": 22_680.0, "volume": 130_000.0, "amount": 22_680.0 * 130_000.0})
+    df_atr = compute_indicators(pd.DataFrame(rows_atr))
+    atr_norm = evaluate_track_c(df_atr, sup_ok, market_regime="NORMAL", rs_20d=2.0)
+    assert atr_norm["passed"] is True and atr_norm["metrics"]["sub_mode"] == "ATR_PULLBACK"
+    atr_weak_fail = evaluate_track_c(df_atr, sup_ok, market_regime="WEAK", rs_20d=2.0)
+    assert atr_weak_fail["passed"] is False
+    atr_weak_pass = evaluate_track_c(df_atr, sup_ok, market_regime="WEAK", rs_20d=14.0)
+    assert atr_weak_pass["passed"] is True
+
+    # --- #7) 차트 구조 기반 동적 TP(약세장 0.78x) + Track D 자동DNA 품질 컷(저RS·초대형·저탄력 차단) ---
+    dates_rr = _trading_dates(160, end="2026-12-16")
+    df_rr = compute_indicators(_make_track_a_vcp_df(dates_rr))
+    ep_rr = float(df_rr.iloc[-1]["close"])
+    rr_norm = evaluate_rr_geometry(df_rr, ep_rr, ep_rr * 0.95, "TRACK_A_VCP", market_regime="NORMAL")
+    rr_weak = evaluate_rr_geometry(df_rr, ep_rr, ep_rr * 0.95, "TRACK_A_VCP", market_regime="WEAK")
+    tps_n = rr_norm["structural_tp_levels"]
+    tps_w = rr_weak["structural_tp_levels"]
+    assert len(tps_n) == 3 and tps_n[0]["price"] < tps_n[1]["price"] < tps_n[2]["price"]
+    assert rr_weak["tp_regime_mult"] == 0.78 and tps_w[0]["price"] < tps_n[0]["price"]
+
+    dna_f = {
+        "enabled": True,
+        "launch_vol_min": 1.6,
+        "bb_width_max": 24.0,
+        "vol_dry_max": 0.95,
+        "pre_rsi_min": 20.0,
+        "pre_rsi_max": 80.0,
+        "ma20_1d_dist_min": -5.0,
+        "ma20_1d_dist_max": 18.0,
+        "dominant_tag": "UPPER_SHADOW_ABSORB",
+    }
+    df_dna_ok = _make_track_a_vcp_df(dates_rr).copy()
+    prev_d_c = float(df_dna_ok.iloc[-2]["close"])
+    df_dna_ok.loc[len(df_dna_ok) - 1, ["open", "high", "low", "close", "volume"]] = [
+        prev_d_c * 1.005, prev_d_c * 1.07, prev_d_c * 1.00, prev_d_c * 1.065, 290_000.0,
+    ]
+    df_dna_ok_ind = compute_indicators(df_dna_ok)
+    assert evaluate_track_d(df_dna_ok_ind, sup_ok, dna_formula=dna_f, rs_20d=18.0, marcap_krw=240_000_000_000)["passed"] is True
+    assert evaluate_track_d(df_dna_ok_ind, sup_ok, dna_formula=dna_f, rs_20d=2.0, marcap_krw=240_000_000_000)["passed"] is False
+    assert evaluate_track_d(df_dna_ok_ind, sup_ok, dna_formula=dna_f, rs_20d=18.0, marcap_krw=12_000_000_000_000)["passed"] is False
+
+    # 2.5% 저탄력 봉 차단 확인
+    df_dna_weak_chg = df_dna_ok.copy()
+    df_dna_weak_chg.loc[len(df_dna_weak_chg) - 1, ["open", "high", "low", "close", "volume"]] = [
+        prev_d_c * 1.002, prev_d_c * 1.028, prev_d_c * 1.00, prev_d_c * 1.025, 290_000.0,
+    ]
+    assert evaluate_track_d(compute_indicators(df_dna_weak_chg), sup_ok, dna_formula=dna_f, rs_20d=18.0, marcap_krw=240_000_000_000)["passed"] is False
+
+    # track_active_positions 통합 래퍼 스모크 검증 (mock provider + StorageRepo)
+    store_pt = StorageRepo(data_dir=tmp_path / "pos_track")
+    store_pt.upsert_signal(base_sig)
+    class _PosMockProvider(MockProvider):
+        def get_safety_status(self, code: str) -> dict[str, Any]:
+            return {"is_safe": True, "price": 11_600, "open": 10_200, "high": 13_000, "low": 10_150, "volume": 50_000, "trading_val": 6e8, "chg_pct": 12.0}
+        def get_intraday_ohlcv(self, code: str, target_hhmmss: str | None = None, max_pages: int = 3) -> pd.DataFrame:
+            return pd.DataFrame(bars_trail)
+    prov_pt = _PosMockProvider(universe=[], ohlcv_map={}, supply_map={"053300": sup_ok}, index_df=_make_index_df(dates_40, weak=False))
+    pt_res = track_active_positions(provider=prov_pt, storage=store_pt, now_kst=datetime(2026, 12, 11, 15, 35, tzinfo=KST), send_notifications=False)
+    assert pt_res["checked"] == 1 and pt_res["updated"] == 1
+    assert store_pt.get_signals()[0]["tracking"]["status"] == "COMPLETED"

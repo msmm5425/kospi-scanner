@@ -130,6 +130,7 @@ def _default_learning_profile() -> dict[str, Any]:
         "demoted_track_d_since": {},
         "dynamic_dna_formula": {"enabled": False, "sample_count": 0, "missed_count": 0},
         "toxic_patterns": {},
+        "autopsy_summary": {"toxic_breakout": 0, "early_entry": 0, "neutral_chop": 0},
         "phase4_policy": {
             "phase4_active": False,
             "activated_date": None,

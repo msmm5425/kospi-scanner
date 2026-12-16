@@ -245,6 +245,154 @@ def evaluate_squeeze_and_cvd(df: pd.DataFrame) -> dict[str, Any]:
     return out
 
 
+def compute_flat_bar_pct(df: pd.DataFrame, window: int = 40) -> float:
+    """최근 window봉 중 평탄봉(high == low, 일중 변동 < 1e-6, 또는 거래량 0)의 비율(%) 반환."""
+    if df is None or df.empty:
+        return 0.0
+    sub = df.tail(max(1, int(window)))
+    h = pd.to_numeric(sub["high"], errors="coerce").fillna(0.0).astype(float)
+    l = pd.to_numeric(sub["low"], errors="coerce").fillna(0.0).astype(float)
+    c = pd.to_numeric(sub["close"], errors="coerce").replace(0.0, np.nan).astype(float)
+    v = pd.to_numeric(sub["volume"], errors="coerce").fillna(0.0).astype(float) if "volume" in sub.columns else pd.Series([1.0] * len(sub), index=sub.index)
+    flat_mask = (h <= l) | (((h - l) / c).fillna(0.0) < 1e-6) | (v <= 0.0)
+    return round(float(flat_mask.sum()) / float(len(sub)) * 100.0, 2)
+
+
+def evaluate_true_box_breakout(df: pd.DataFrame) -> dict[str, Any]:
+    """[Tier 2-3] 최장 진성 박스 다중 검증 (60/48/36/24일 최장 유효 박스 탐색):
+
+    - 박스 높이 <= 6.0 * ATR(14)
+    - 고가가 박스 상단(box_hi - 0.3 * ATR) 터치 >= 3회 (연속봉 1회 병합)
+    - 종가가 상단 1/3 <-> 하단 1/3 사이를 >= 3회 왕복(swings >= 3)
+    - 최근 BB(20) 폭 하위 15% 이내 OR 돌파봉 거래량 >= 박스 평균 1.5배
+    - 당일 종가가 박스 상단 근접/돌파(>= box_hi * 0.985)
+    """
+    out: dict[str, Any] = {"passed": False, "window": 0, "top_touches": 0, "swings": 0, "note": ""}
+    if df is None or len(df) < 26:
+        return out
+    work = df if ("atr14" in df.columns and "bb_width" in df.columns) else compute_indicators(df)
+    row = work.iloc[-1]
+    close_today = float(row["close"])
+    curr_vol = float(row["volume"])
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    if close_today <= 0.0 or atr14 <= 0.0:
+        return out
+
+    bbw = work["bb_width"].dropna() if "bb_width" in work.columns else pd.Series(dtype=float)
+    bbw_squeeze_ok = False
+    if len(bbw) >= 15:
+        bbw_ref = bbw.tail(min(len(bbw), 120)).astype(float)
+        bbw_p15 = float(np.percentile(bbw_ref.values, 15))
+        bbw_rec_min = float(bbw.iloc[-5:-1].min()) if len(bbw) >= 6 else float(bbw.iloc[-1])
+        bbw_squeeze_ok = bool(bbw_rec_min <= bbw_p15)
+
+    for win in (60, 48, 36, 24):
+        if len(work) < win + 1:
+            continue
+        box_df = work.iloc[-win - 1 : -1]
+        b_h = box_df["high"].astype(float).values
+        b_l = box_df["low"].astype(float).values
+        b_c = box_df["close"].astype(float).values
+        b_v = box_df["volume"].astype(float).fillna(0.0).values
+        box_hi = float(np.max(b_h))
+        box_lo = float(np.min(b_l))
+        span = box_hi - box_lo
+        if span <= 0.0 or span > 6.0 * atr14 or close_today < box_hi * 0.985:
+            continue
+
+        top_thresh = box_hi - 0.3 * atr14
+        top_touches = 0
+        in_touch = False
+        for hv in b_h:
+            if hv >= top_thresh:
+                if not in_touch:
+                    top_touches += 1
+                    in_touch = True
+            else:
+                in_touch = False
+        if top_touches < 3:
+            continue
+
+        up_third = box_lo + span * (2.0 / 3.0)
+        lo_third = box_lo + span * (1.0 / 3.0)
+        last_zone = 0
+        swings = 0
+        for cv in b_c:
+            if cv >= up_third:
+                if last_zone == -1:
+                    swings += 1
+                last_zone = 1
+            elif cv <= lo_third:
+                if last_zone == 1:
+                    swings += 1
+                last_zone = -1
+        if swings < 3:
+            continue
+
+        box_avg_vol = float(np.mean(b_v)) if len(b_v) > 0 else 0.0
+        vol_break_ok = bool(box_avg_vol > 0.0 and curr_vol >= box_avg_vol * 1.5)
+        if bbw_squeeze_ok or vol_break_ok:
+            return {
+                "passed": True,
+                "window": win,
+                "top_touches": top_touches,
+                "swings": swings,
+                "box_hi": round(box_hi, 2),
+                "box_lo": round(box_lo, 2),
+                "note": f"진성 박스({win}일·{top_touches}터치·{swings}왕복)",
+            }
+    return out
+
+
+def evaluate_stealth_accumulation(df: pd.DataFrame, supply: dict[str, Any] | None = None) -> dict[str, Any]:
+    """[Tier 2-4] 0-API 사전 초타이트 횡보 스텔스 매집 검증:
+
+    - 돌파 당일 제외 직전 7거래일(iloc[-8:-1]) 초타이트 횡보(순변동 <= 3.0%, 폭 <= 2.4 * ATR14)
+    - AND (횡보 구간 내 거래량 2.0배+ 매집봉 OR 5일 중 외인·기관 순매수 3일+ OR CVD 우상향 + 3일 수급 양수)
+    """
+    out: dict[str, Any] = {"passed": False, "note": ""}
+    if df is None or len(df) < 12:
+        return out
+    work = df if "atr14" in df.columns else compute_indicators(df)
+    row = work.iloc[-1]
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (float(row["close"]) * 0.03)
+    if atr14 <= 0.0:
+        return out
+
+    pre_win = work.iloc[-8:-1]
+    if len(pre_win) < 5:
+        return out
+    pre_open0 = float(pre_win["open"].iloc[0])
+    pre_close_last = float(pre_win["close"].iloc[-1])
+    if pre_open0 <= 0.0:
+        return out
+    net_chg_pct = abs(pre_close_last - pre_open0) / max(pre_open0, 1e-8) * 100.0
+    span_atr = (float(pre_win["high"].max()) - float(pre_win["low"].min())) / max(atr14, 1e-12)
+    if net_chg_pct > 3.0 or span_atr > 2.4:
+        return out
+
+    vma_col = "vol_ma20_prev" if "vol_ma20_prev" in pre_win.columns else ("vol_ma20" if "vol_ma20" in pre_win.columns else None)
+    vol_stealth = False
+    if vma_col is not None:
+        vma_s = pd.to_numeric(pre_win[vma_col], errors="coerce").replace(0.0, np.nan)
+        vr_max = float((pre_win["volume"].astype(float) / vma_s).replace([np.inf, -np.inf], np.nan).fillna(0.0).max())
+        vol_stealth = vr_max >= 2.0
+
+    sup = supply if isinstance(supply, dict) else {}
+    pos_days = int(sup.get("pos_days_5d", 0))
+    net_3d = int(sup.get("frgn_3d", 0)) + int(sup.get("orgn_3d", 0))
+    total_5d = int(sup.get("total_5d", 0))
+    cvd_rising = bool(
+        "cvd" in pre_win.columns
+        and float(pre_win["cvd"].iloc[-1]) > float(pre_win["cvd"].iloc[0])
+    )
+    sup_stealth = (pos_days >= 3 and total_5d > 0) or (net_3d > 0 and cvd_rising)
+
+    if vol_stealth or sup_stealth:
+        out = {"passed": True, "note": "횡보 속 스텔스 매집"}
+    return out
+
+
 def resample_daily_to_weekly(df_daily: pd.DataFrame) -> pd.DataFrame:
     """일봉 OHLCV를 미래 참조 없이 주봉(W-FRI)으로 리샘플링한다 (주차별 거래일 수 days 포함)."""
     cols = ["date", "open", "high", "low", "close", "volume", "days"]
@@ -465,10 +613,54 @@ def evaluate_intraday_confirmation(
 
     vwap_ok = last_close >= (vwap * 0.995)
 
-    # 최근 15분봉이 음봉 설거지 윗꼬리(0.58+)로 무너지면서 VWAP마저 하회했는지 체크
+    # 최근 15분봉 3분 미만 진행봉 가드 (15m 버킷 시작 직후 1~2분 미완성 봉의 허위 음봉/고점하락 차단)
+    df_15m_cnt = work["close"].resample("15min").count()
+    df_15m_cnt = df_15m_cnt[df_15m_cnt > 0]
+    live_15m_guard = bool(len(df_15m) >= 2 and not df_15m_cnt.empty and int(df_15m_cnt.iloc[-1]) < 3)
+
+    # 15m 매수체결 비중(CLV 가중) & 단기 가격구조(chg_15m_pct, is_15m_lower_high) 산출
+    chg_15m_pct = 0.0
+    is_15m_lh = False
+    intraday_buy_vol_pct: float | None = None
+    if not df_15m.empty:
+        if live_15m_guard and len(df_15m) >= 2:
+            o_ref = float(df_15m.iloc[-2]["open"])
+            c_ref = float(df_15m.iloc[-1]["close"])
+            chg_15m_pct = round(((c_ref - o_ref) / o_ref) * 100.0, 2) if o_ref > 0 else 0.0
+            if len(df_15m) >= 3:
+                h_p, c_p = float(df_15m.iloc[-2]["high"]), float(df_15m.iloc[-2]["close"])
+                h_p2, c_p2 = float(df_15m.iloc[-3]["high"]), float(df_15m.iloc[-3]["close"])
+                is_15m_lh = bool((h_p < h_p2) and (c_p < c_p2) and (c_ref <= c_p * 1.001))
+            buy_win = work.loc[df_15m.index[-2]:]
+        else:
+            r15_last = df_15m.iloc[-1]
+            o_ref = float(r15_last["open"])
+            c_ref = float(r15_last["close"])
+            chg_15m_pct = round(((c_ref - o_ref) / o_ref) * 100.0, 2) if o_ref > 0 else 0.0
+            if len(df_15m) >= 2:
+                r15_prev = df_15m.iloc[-2]
+                is_15m_lh = bool(
+                    float(r15_last["high"]) < float(r15_prev["high"])
+                    and c_ref < float(r15_prev["close"])
+                )
+            buy_win = work.loc[df_15m.index[-1]:]
+        bw_vol = float(buy_win["volume"].sum()) if not buy_win.empty else 0.0
+        if bw_vol > 0.0:
+            bw_h = buy_win["high"].astype(float)
+            bw_l = buy_win["low"].astype(float)
+            bw_c = buy_win["close"].astype(float)
+            bw_o = buy_win["open"].astype(float)
+            bw_span = (bw_h - bw_l).replace(0.0, np.nan)
+            # CLV [0..1] 기반 매수 압력 비중 (flat봉은 양봉/음봉 방향 보정)
+            bw_buy_frac = ((bw_c - bw_l) / bw_span).clip(0.0, 1.0)
+            flat_dir = np.where(bw_c > bw_o, 0.7, np.where(bw_c < bw_o, 0.3, 0.5))
+            bw_buy_frac = bw_buy_frac.fillna(pd.Series(flat_dir, index=buy_win.index))
+            intraday_buy_vol_pct = round(float((bw_buy_frac * buy_win["volume"]).sum() / bw_vol) * 100.0, 1)
+
+    # 최근 확정 15분봉이 음봉 설거지 윗꼬리(0.58+)로 무너지면서 VWAP마저 하회했는지 체크 (3분 진행봉 가드 적용)
     fade_15m = False
     if not df_15m.empty:
-        r15 = df_15m.iloc[-1]
+        r15 = df_15m.iloc[-2] if (live_15m_guard and len(df_15m) >= 2) else df_15m.iloc[-1]
         o15, h15, l15, c15 = float(r15["open"]), float(r15["high"]), float(r15["low"]), float(r15["close"])
         u15 = (h15 - max(o15, c15)) / max(h15 - l15, 1e-12)
         if c15 < o15 and u15 > 0.58 and not vwap_ok:
@@ -499,6 +691,10 @@ def evaluate_intraday_confirmation(
         "vwap_ok": vwap_ok,
         "mss_5m_ok": mss_ok,
         "vwap_price": round(vwap, 2),
+        "chg_15m_pct": chg_15m_pct,
+        "is_15m_lower_high": is_15m_lh,
+        "intraday_buy_vol_pct": intraday_buy_vol_pct,
+        "live_15m_guard_applied": live_15m_guard,
         "reason": reason,
         "status_tag": status_tag,
     }

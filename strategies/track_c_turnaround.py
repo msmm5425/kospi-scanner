@@ -10,6 +10,8 @@ from config.settings import settings
 def evaluate_track_c(
     df: pd.DataFrame,
     supply: dict[str, Any],
+    market_regime: str = "NORMAL",
+    rs_20d: float = 0.0,
 ) -> dict[str, Any]:
     """Track C: 바닥권 장기 횡보 + OBV 선행 돌파 + 연속 수급 + 60/120MA 전환."""
     total_checks = 4
@@ -136,13 +138,20 @@ def evaluate_track_c(
     if mode1["passed"]:
         return mode1
 
-    # 보조 패턴(대장주 심층 Fib 0.45~0.78 N자 눌림 반등): 1파(+15%+) 후 거래량 건조 깊은 되돌림 반등
+    # 보조 패턴 1(대장주 심층 Fib 0.45~0.78 N자 눌림 반등)
     mode2 = _evaluate_fib_pullback_rebound(df, supply)
     if mode2["passed"]:
         return mode2
-    if (mode2["passed_count"] / max(1, mode2["total_checks"])) > (mode1["passed_count"] / max(1, mode1["total_checks"])):
-        return mode2
-    return mode1
+
+    # 보조 패턴 2(변동성 정규화 ATR 눌림목 반등: 1파 >= 3*ATR 후 1.0~2.4*ATR 건전 조정)
+    best_mode = mode2 if (mode2["passed_count"] / max(1, mode2["total_checks"])) > (mode1["passed_count"] / max(1, mode1["total_checks"])) else mode1
+    if bool(getattr(settings, "enable_track_c_atr", True)):
+        mode3 = _evaluate_atr_pullback_rebound(df, supply, market_regime=market_regime, rs_20d=rs_20d)
+        if mode3["passed"]:
+            return mode3
+        if (mode3["passed_count"] / max(1, mode3["total_checks"])) > (best_mode["passed_count"] / max(1, best_mode["total_checks"])):
+            best_mode = mode3
+    return best_mode
 
 
 def _evaluate_fib_pullback_rebound(df: pd.DataFrame, supply: dict[str, Any]) -> dict[str, Any]:
@@ -261,6 +270,129 @@ def _evaluate_fib_pullback_rebound(df: pd.DataFrame, supply: dict[str, Any]) -> 
             "wave1_peak_idx": peak_abs,
             "wave1_gain_pct": round(wave1_gain_pct, 1),
             "fib_ret": round(fib_ret, 2),
+            "vol_dry_pct": round(dry_ratio * 100.0, 1),
+        },
+    }
+
+
+def _evaluate_atr_pullback_rebound(
+    df: pd.DataFrame,
+    supply: dict[str, Any],
+    market_regime: str = "NORMAL",
+    rs_20d: float = 0.0,
+) -> dict[str, Any]:
+    """[Tier 2-2] Track C_ATR: 1파 >= 3*ATR 상승 후 1.0~2.4*ATR 변동성 정규화 건전 눌림 반등."""
+    total_checks = 4
+    if df is None or len(df) < 40:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (ATR 정규화 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["데이터 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "ATR_PULLBACK"},
+        }
+
+    row = df.iloc[-1]
+    close_today = float(row["close"])
+    open_today = float(row["open"])
+    vol_today = float(row["volume"])
+    atr14 = float(row["atr14"]) if pd.notna(row.get("atr14")) else (close_today * 0.03)
+    ma20 = float(row["ma20"]) if pd.notna(row.get("ma20")) else 0.0
+    ma20_prev5 = float(df["ma20"].iloc[-6]) if pd.notna(df["ma20"].iloc[-6]) else 0.0
+    if atr14 <= 0.0:
+        atr14 = close_today * 0.03
+
+    highs = df["high"].astype(float)
+    lows = df["low"].astype(float)
+    vols = df["volume"].astype(float)
+
+    peak_slice = highs.iloc[-30:-3]
+    if peak_slice.empty:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (ATR 정규화 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["1파 구간 부족"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "ATR_PULLBACK"},
+        }
+
+    peak_rel = int(peak_slice.values.argmax())
+    peak_abs = (len(df) - 30) + peak_rel
+    peak_high = float(highs.iloc[peak_abs])
+    pre_low_slice = lows.iloc[max(0, peak_abs - 25) : peak_abs]
+    if pre_low_slice.empty:
+        return {
+            "track": "TRACK_C_TURNAROUND",
+            "track_label": "Track C (ATR 정규화 눌림 반등)",
+            "passed": False,
+            "passed_count": 0,
+            "total_checks": total_checks,
+            "failed_reasons": ["1파 저점 미확인"],
+            "invalidation_raw": None,
+            "metrics": {"sub_mode": "ATR_PULLBACK"},
+        }
+
+    pre_low = float(pre_low_slice.min())
+    wave1_atr = (peak_high - pre_low) / atr14
+    pb_slice = df.iloc[peak_abs + 1 : -1]
+    pb_low = float(pb_slice["low"].min()) if not pb_slice.empty else float(row["low"])
+    pb_atr = (peak_high - pb_low) / atr14
+
+    failed: list[str] = []
+    min_weak_rs = float(getattr(settings, "weak_regime_leader_min_rs_pct", 8.0))
+    weak_rs_ok = (str(market_regime).upper() != "WEAK") or (float(rs_20d) >= min_weak_rs)
+    if not (weak_rs_ok and ma20 > 0 and close_today >= ma20 * 0.995 and ma20 > ma20_prev5):
+        failed.append("20MA 상승 추세 또는 약세장 상대강도 리더 조건 미충족")
+
+    if not (wave1_atr >= 3.0 and 1.0 <= pb_atr <= 2.4 and close_today > pb_low):
+        failed.append(f"ATR 파동/조정 폭 미달 (1파 {wave1_atr:.1f}ATR, 조정 {pb_atr:.1f}ATR)")
+
+    w1_vols = vols.iloc[max(0, peak_abs - 5) : peak_abs + 1]
+    pb_vols = pb_slice["volume"].astype(float) if not pb_slice.empty else vols.iloc[-4:-1]
+    avg_v1 = float(w1_vols.mean()) if not w1_vols.empty else 1.0
+    avg_pb = float(pb_vols.mean()) if not pb_vols.empty else avg_v1
+    dry_ratio = avg_pb / max(avg_v1, 1e-8)
+    ppo_h_now = float(row.get("ppo_hist") or 0.0)
+    ppo_h_prev = float(df["ppo_hist"].iloc[-2]) if "ppo_hist" in df.columns else ppo_h_now
+    uwick = float(row.get("upper_wick_ratio", 0.0))
+    if not (
+        dry_ratio <= 0.65
+        and vol_today >= avg_pb * 1.15
+        and close_today > open_today
+        and uwick <= 0.42
+        and ppo_h_now >= ppo_h_prev
+    ):
+        failed.append(f"ATR 눌림 거래량 건조·반등 양봉 미달 ({dry_ratio * 100:.0f}%)")
+
+    frgn_3d = int(supply.get("frgn_3d", 0))
+    orgn_3d = int(supply.get("orgn_3d", 0))
+    frgn_today = int(supply.get("frgn_today", 0))
+    orgn_today = int(supply.get("orgn_today", 0))
+    total_5d = int(supply.get("total_5d", 0))
+    if not ((frgn_3d + orgn_3d > 0) or (frgn_today + orgn_today > 0) or (total_5d > 0)):
+        failed.append("외인·기관 반등 수급 미확인")
+
+    max_risk_floor = close_today * (1.0 - settings.track_c_max_risk_pct / 100.0)
+    inval = max(pb_low, min(float(row["low"]), close_today - atr14)) if pb_low < max_risk_floor else pb_low
+    return {
+        "track": "TRACK_C_TURNAROUND",
+        "track_label": "Track C (ATR 정규화 눌림 반등)",
+        "passed": len(failed) == 0,
+        "passed_count": total_checks - len(failed),
+        "total_checks": total_checks,
+        "failed_reasons": failed,
+        "invalidation_raw": round(inval, 2),
+        "metrics": {
+            "sub_mode": "ATR_PULLBACK",
+            "wave1_peak_idx": peak_abs,
+            "wave1_atr": round(wave1_atr, 2),
+            "pb_atr": round(pb_atr, 2),
             "vol_dry_pct": round(dry_ratio * 100.0, 1),
         },
     }
