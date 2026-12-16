@@ -381,12 +381,18 @@ def _evaluate_htf_high_tight_flag(df: pd.DataFrame, supply: dict[str, Any]) -> d
     if not tight_ok:
         failed.append("고점 상단 타이트 횡보·저점상향 미달")
 
-    # 3. 건전한 재점화 양봉 + 거래량 확장 + PPO 개선
+    # 3. 건전한 재점화 양봉 + 거래량 확장 + PPO 강세/반등(Bybit ppo_turn_up or ppo_bull)
     vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
     uwick = float(row.get("upper_wick_ratio", 0.0))
+    ppo_now = float(row.get("ppo") or 0.0)
     ppo_h_now = float(row.get("ppo_hist") or 0.0)
     ppo_h_prev = float(df["ppo_hist"].iloc[-2]) if "ppo_hist" in df.columns else ppo_h_now
-    if not (close_today > open_today and uwick <= 0.42 and vol_ratio >= 1.25 and ppo_h_now >= ppo_h_prev):
+    if not (
+        close_today > open_today
+        and uwick <= 0.42
+        and vol_ratio >= 1.25
+        and (ppo_h_now >= ppo_h_prev or ppo_now > 0.0)
+    ):
         failed.append("HTF 재점화 양봉·거래량·PPO 미달")
 
     # 4. 수급 뒷받침

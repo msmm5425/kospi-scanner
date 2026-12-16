@@ -358,6 +358,7 @@ def _evaluate_atr_pullback_rebound(
     avg_v1 = float(w1_vols.mean()) if not w1_vols.empty else 1.0
     avg_pb = float(pb_vols.mean()) if not pb_vols.empty else avg_v1
     dry_ratio = avg_pb / max(avg_v1, 1e-8)
+    ppo_now = float(row.get("ppo") or 0.0)
     ppo_h_now = float(row.get("ppo_hist") or 0.0)
     ppo_h_prev = float(df["ppo_hist"].iloc[-2]) if "ppo_hist" in df.columns else ppo_h_now
     uwick = float(row.get("upper_wick_ratio", 0.0))
@@ -366,7 +367,7 @@ def _evaluate_atr_pullback_rebound(
         and vol_today >= avg_pb * 1.15
         and close_today > open_today
         and uwick <= 0.42
-        and ppo_h_now >= ppo_h_prev
+        and (ppo_h_now >= ppo_h_prev or (ppo_now > 0.0 and close_today > float(df["close"].iloc[-2])))
     ):
         failed.append(f"ATR 눌림 거래량 건조·반등 양봉 미달 ({dry_ratio * 100:.0f}%)")
 
