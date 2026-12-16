@@ -2876,6 +2876,7 @@ def test_bybit_grade_7_upgrades_trailing_autopsy_orderflow_and_tier2(tmp_path) -
         evaluate_true_box_breakout,
     )
     from notify.telegram_bot import format_position_event_message
+    from strategies.common_gate import evaluate_common_gate
     from strategies.track_b_pullback import evaluate_track_b
     from strategies.track_c_turnaround import evaluate_track_c
     from strategies.track_d_learned import evaluate_track_d
