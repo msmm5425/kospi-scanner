@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-16 15:02:44 KST",
+  "updated_at": "2026-12-16 15:54:19 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 18,
+  "learning_days": 19,
   "sample_counts": {
     "live_total": 19,
-    "live_completed": 1,
+    "live_completed": 6,
     "live_winners": 0,
+    "sl_pending_autopsy": 5,
     "bootstrap_completed": 3,
-    "effective_completed": 4,
+    "effective_completed": 9,
     "effective_winners": 0,
     "cohort_mode": "LIVE_PLUS_BOOTSTRAP"
   },
@@ -34,39 +35,65 @@
     },
     "disabled_tracks": []
   },
-  "last_tuned_completed_count": 0,
+  "last_tuned_completed_count": 9,
   "promoted_track_d_patterns": [],
   "demoted_track_d_until": {},
   "demoted_track_d_since": {},
   "dynamic_dna_formula": {
     "enabled": true,
-    "sample_count": 111,
-    "missed_count": 109,
-    "launch_vol_min": 1.76,
+    "sample_count": 123,
+    "missed_count": 121,
+    "launch_vol_min": 1.69,
     "bb_width_max": 24.0,
     "vol_dry_max": 0.95,
-    "pre_rsi_min": 44.7,
-    "pre_rsi_max": 72.0,
-    "ma20_1d_dist_min": 1.2,
+    "pre_rsi_min": 45.8,
+    "pre_rsi_max": 70.8,
+    "ma20_1d_dist_min": 1.4,
     "ma20_1d_dist_max": 18.0,
     "dominant_tag": "UPPER_SHADOW_ABSORB",
-    "updated_date": "2026-12-15"
+    "updated_date": "2026-12-16"
   },
   "toxic_patterns": {
     "TRACK_B_PULLBACK|WEAK": {
       "count": 2,
-      "eff_n": 1.64,
-      "smoothed_loss_rate": 0.624,
+      "eff_n": 1.59,
+      "smoothed_loss_rate": 0.62,
       "blocked": false,
       "reason": "손실률 62% (유효표본 1.6)"
     },
+    "TRACK_D|NORMAL": {
+      "count": 2,
+      "eff_n": 1.64,
+      "smoothed_loss_rate": 0.525,
+      "blocked": false,
+      "reason": "손실률 52% (유효표본 1.6)"
+    },
+    "TRACK_A_VCP|NORMAL": {
+      "count": 2,
+      "eff_n": 1.84,
+      "smoothed_loss_rate": 0.477,
+      "blocked": false,
+      "reason": "손실률 48% (유효표본 1.8)"
+    },
+    "TRACK_B_PULLBACK|NORMAL": {
+      "count": 1,
+      "eff_n": 0.91,
+      "smoothed_loss_rate": 0.462,
+      "blocked": false,
+      "reason": "손실률 46% (유효표본 0.9)"
+    },
     "TRACK_C_TURNAROUND|WEAK": {
       "count": 2,
-      "eff_n": 0.74,
-      "smoothed_loss_rate": 0.564,
+      "eff_n": 0.71,
+      "smoothed_loss_rate": 0.563,
       "blocked": false,
       "reason": "손실률 56% (유효표본 0.7)"
     }
+  },
+  "autopsy_summary": {
+    "toxic_breakout": 0,
+    "early_entry": 2,
+    "neutral_chop": 3
   },
   "phase4_policy": {
     "phase4_active": false,
@@ -207,6 +234,18 @@
       "effective_winners": 0,
       "win_3r_rate": 0.0,
       "avg_mfe": 2.84,
+      "promoted_track_d": [],
+      "dynamic_dna_enabled": true,
+      "phase4_active": false,
+      "adjustments": []
+    },
+    {
+      "date": "2026-12-16",
+      "cohort_mode": "LIVE_PLUS_BOOTSTRAP",
+      "effective_completed": 9,
+      "effective_winners": 0,
+      "win_3r_rate": 0.0,
+      "avg_mfe": 1.72,
       "promoted_track_d": [],
       "dynamic_dna_enabled": true,
       "phase4_active": false,
