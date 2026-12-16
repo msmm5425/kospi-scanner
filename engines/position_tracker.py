@@ -368,7 +368,17 @@ def track_active_positions(
         if tr_curr.get("sl_settled") and tr_curr.get("exit_alerted"):
             continue
         try:
-            safety = provider.get_safety_status(code)
+            safety = dict(provider.get_safety_status(code) or {})
+            # 고수익 보유권(+20%+) 종목은 FHKST01010300 실제 체결강도도 보강 조회해 매도압력 경보 정확도 확보
+            min_alert_mfe = float(getattr(settings, "orderflow_profit_alert_min_mfe_pct", 20.0))
+            if (
+                safety.get("exec_strength") is None
+                and float(tr_curr.get("mfe_pct") or 0.0) >= (min_alert_mfe - 5.0)
+                and hasattr(provider, "get_execution_strength")
+            ):
+                live_cttr = provider.get_execution_strength(code)
+                if live_cttr is not None and live_cttr > 0.0:
+                    safety["exec_strength"] = live_cttr
             df_1m = provider.get_intraday_ohlcv(code, target_hhmmss=target_hhmmss, max_pages=2)
             supply = provider.get_investor_supply(code, days=3)
             ev_res = evaluate_active_position(

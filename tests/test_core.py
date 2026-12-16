@@ -3237,3 +3237,22 @@ def test_bybit_grade_7_upgrades_trailing_autopsy_orderflow_and_tier2(tmp_path) -
     pt_res = track_active_positions(provider=prov_pt, storage=store_pt, now_kst=datetime(2026, 12, 11, 15, 35, tzinfo=KST), send_notifications=False)
     assert pt_res["checked"] == 1 and pt_res["updated"] == 1
     assert store_pt.get_signals()[0]["tracking"]["status"] == "COMPLETED"
+
+    # KIS FHKST01010300(inquire-ccnl) 체결강도(tday_rltv) 실조회 파싱 및 과거일 가드 검증
+    from providers.kis_provider import KISProvider
+
+    kis_ccnl = KISProvider()
+    kis_ccnl.app_key = "k"
+    kis_ccnl.app_secret = "s"
+    ccnl_calls = []
+
+    def _fake_ccnl(path: str, tr_id: str, params: dict[str, Any]):
+        ccnl_calls.append((path, tr_id, params))
+        return {"rt_cd": "0", "output": [{"stck_cntg_hour": "143000", "tday_rltv": "132.45"}]}
+
+    kis_ccnl._request_get = _fake_ccnl  # type: ignore[method-assign]
+    assert kis_ccnl.get_execution_strength("005930") == 132.45
+    assert ccnl_calls[0][1] == "FHKST01010300"
+    assert ccnl_calls[0][0].endswith("/inquire-ccnl")
+    kis_hist = KISProvider(as_of_date="2025-01-02")
+    assert kis_hist.get_execution_strength("005930") is None

@@ -618,6 +618,33 @@ class KISProvider(MarketDataProvider):
             "frgn_intraday_qty": frgn_intraday_qty,
         }
 
+    def get_execution_strength(self, code: str) -> float | None:
+        """KIS 주식현재가 체결(FHKST01010300, inquire-ccnl)에서 최신 당일 체결강도(tday_rltv, %) 조회."""
+        today_kst = datetime.now(tz=KST).strftime("%Y-%m-%d")
+        if self.as_of_date and str(self.as_of_date)[:10] != today_kst:
+            return None
+        norm_code = str(code).zfill(6)
+        try:
+            payload = self._request_get(
+                "/uapi/domestic-stock/v1/quotations/inquire-ccnl",
+                "FHKST01010300",
+                {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": norm_code},
+            )
+        except Exception as exc:
+            logger.debug("KIS %s 체결강도(FHKST01010300) 조회 실패: %s", norm_code, sanitize_public_log(exc))
+            return None
+        out = payload.get("output")
+        first: dict[str, Any] = {}
+        if isinstance(out, list) and out and isinstance(out[0], dict):
+            first = out[0]
+        elif isinstance(out, dict):
+            first = out
+        raw = first.get("tday_rltv") if first.get("tday_rltv") not in (None, "") else first.get("cttr")
+        if raw in (None, ""):
+            return None
+        val = _safe_num(raw, default=0.0)
+        return round(val, 2) if val > 0.0 else None
+
     def get_daily_ohlcv(
         self,
         code: str,

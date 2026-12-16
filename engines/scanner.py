@@ -188,6 +188,10 @@ def _build_signal_record(
             "mtf_status": str(mtf.get("mtf_status") or sess.get("mtf_status") or ""),
             "orderflow_state": str(mtf.get("orderflow_state") or "NEUTRAL"),
             "orderflow_badge": str(mtf.get("orderflow_badge") or ""),
+            "exec_strength": mtf.get("exec_strength"),
+            "program_net_qty": mtf.get("program_net_qty"),
+            "frgn_intraday_qty": mtf.get("frgn_intraday_qty"),
+            "intraday_buy_vol_pct": mtf.get("intraday_buy_vol_pct"),
             "box_stealth_tags": [
                 tag
                 for tag in (
@@ -689,9 +693,14 @@ def run_scan(
                         "projected_rr": rr_res["projected_rr"],
                     },
                 }
-            # KRX Long-Only 오더플로우 방패 입구 Veto (정규장·장후 체결강도/프로그램/15m 매도압력 차단)
+            # KRX Long-Only 오더플로우 방패 입구 Veto (최종 통과 후보에 한해 FHKST01010300 실제 체결강도 보강 조회)
+            of_safety = dict(safety)
+            if of_safety.get("exec_strength") is None and hasattr(provider, "get_execution_strength"):
+                live_cttr = provider.get_execution_strength(code)
+                if live_cttr is not None and live_cttr > 0.0:
+                    of_safety["exec_strength"] = live_cttr
             of_res = evaluate_krx_orderflow_shield(
-                safety=safety,
+                safety=of_safety,
                 intraday=intraday_res,
                 supply=supply,
                 market_regime=gate_res["market_regime"],
@@ -729,6 +738,10 @@ def run_scan(
             "mtf_status": " | ".join(mtf_parts),
             "orderflow_state": str(of_res.get("state") or "NEUTRAL"),
             "orderflow_badge": str(of_res.get("summary_badge") or ""),
+            "exec_strength": of_res.get("exec_strength"),
+            "program_net_qty": of_res.get("program_net_qty"),
+            "frgn_intraday_qty": of_res.get("frgn_intraday_qty"),
+            "intraday_buy_vol_pct": of_res.get("intraday_buy_vol_pct"),
             "intraday_vwap_ok": intraday_res.get("vwap_ok"),
             "intraday_mss_5m_ok": intraday_res.get("mss_5m_ok"),
         }
@@ -827,6 +840,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
         self._ohlcv_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
         self._supply_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self._intraday_cache: dict[tuple[Any, ...], tuple[float, Any]] = {}
+        self._exec_strength_cache: dict[str, tuple[float, float | None]] = {}
 
     def _maybe_reset_on_transition(self, eff_now: datetime) -> None:
         curr_date = eff_now.strftime("%Y-%m-%d")
@@ -838,6 +852,7 @@ class _LoopSessionCacheProvider(MarketDataProvider):
                 self._ohlcv_cache.clear()
                 self._supply_cache.clear()
                 self._intraday_cache.clear()
+                self._exec_strength_cache.clear()
                 if hasattr(self._inner, "clear_runtime_caches"):
                     self._inner.clear_runtime_caches()
                 self._last_date = curr_date
@@ -929,6 +944,19 @@ class _LoopSessionCacheProvider(MarketDataProvider):
             with self._lock:
                 self._intraday_cache[key] = (now_ts, df)
         return df.copy()
+
+    def get_execution_strength(self, code: str) -> float | None:
+        norm = str(code).zfill(6)
+        now_ts = time.time()
+        ttl = 120.0 if self._last_session == "REGULAR" else 1800.0
+        with self._lock:
+            cached = self._exec_strength_cache.get(norm)
+            if cached and (now_ts - cached[0]) < ttl:
+                return cached[1]
+        val = self._inner.get_execution_strength(norm) if hasattr(self._inner, "get_execution_strength") else None
+        with self._lock:
+            self._exec_strength_cache[norm] = (now_ts, val)
+        return val
 
 
 def _git_sync_pull(store: StorageRepo | None = None) -> bool:

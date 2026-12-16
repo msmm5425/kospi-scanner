@@ -159,6 +159,10 @@ class MarketDataProvider(ABC):
         """
         return pd.DataFrame(columns=["time", "open", "high", "low", "close", "volume", "amount"])
 
+    def get_execution_strength(self, code: str) -> float | None:
+        """당일 실시간 체결강도(%, KIS FHKST01010300 tday_rltv) 조회 (미지원·백테스트 시 None)."""
+        return None
+
 
 def get_market_index_ohlcv(
     provider: MarketDataProvider,
