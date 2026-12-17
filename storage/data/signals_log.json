@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17 12:09:35 KST",
+  "updated_at": "2026-12-17 15:00:30 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -8346,7 +8346,17 @@
         "trail_confirmed_high": 32401,
         "trail_stop_price": 30500
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": true,
+        "checked_at": "15:00 KST",
+        "closing_price": 32000,
+        "closing_chg_pct": 10.54,
+        "closing_wick": 0.211,
+        "closing_rr": 6.06,
+        "closing_score": 80.6,
+        "invalidate_reasons": []
+      }
     }
   ]
 }
