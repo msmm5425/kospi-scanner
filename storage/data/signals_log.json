@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17 09:05:18 KST",
+  "updated_at": "2026-12-17 09:08:55 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -366,7 +366,7 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
+        "status": "COMPLETED",
         "days_elapsed": 9,
         "mfe_pct": 88.01,
         "mae_pct": 3.0,
@@ -386,14 +386,19 @@
           "d10": null
         },
         "sl_settled": false,
-        "early_completed": false,
+        "early_completed": true,
         "tp1_alerted": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.0,
         "tp1_price": 6970,
         "trailing_armed": true,
         "trail_confirmed_high": 11920,
-        "trail_stop_price": 10720
+        "trail_stop_price": 10720,
+        "close_type": "TRAILING_100_PROFIT",
+        "exit_price": 8970,
+        "realized_pct": 41.13,
+        "closed_at_kst": "2026-12-17 09:08 KST",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
@@ -2188,7 +2193,7 @@
         "trailing_callback_pct": 10.8,
         "tp1_price": 64500,
         "trailing_armed": false,
-        "trail_confirmed_high": 58800,
+        "trail_confirmed_high": 58801,
         "trail_stop_price": 55100
       },
       "error_tags": []
