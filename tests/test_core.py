@@ -3679,4 +3679,42 @@ def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
     assert "UPPER_SHADOW_ABSORB" in res_td_vol["promoted_track_d_patterns"]
     assert "BB_EXTREME_SQUEEZE" not in res_td_vol["promoted_track_d_patterns"]
 
+    # 8. 무충돌 스테이지-병합(--stage-file / apply_walkforward_stage_file): 스테이징 이후 추가된 신규 LIVE 시그널 100% 보존 검증
+    from engines.walkforward_calibrator import apply_walkforward_stage_file
+
+    stage_path = tmp_path / "wf_stage.json"
+    st_store = StorageRepo(data_dir=tmp_path / "wf_stage_prod")
+    staged_res = run_walkforward_calibration(
+        provider=wf_prov,
+        storage=st_store,
+        lookback_days=40,
+        max_stocks=10,
+        fetch_historical_supply=False,
+        stage_file=stage_path,
+    )
+    assert staged_res["mode"] == "walkforward_staged" and stage_path.exists()
+    # 스테이징 실행 도중 실시간 스캐너가 신규 LIVE 시그널을 저장한 상황 시뮬레이션
+    st_store.upsert_signal(
+        {
+            "signal_id": "20261217_888888_A",
+            "signal_date": "2026-12-17",
+            "origin": "LIVE",
+            "market": "KOSDAQ",
+            "code": "888888",
+            "name": "동시실전포착주",
+            "track": "TRACK_A_VCP",
+            "entry_price": 12_000,
+            "rr_geometry": {"invalidation_ref_price": 11_400, "risk_pct": 5.0, "projected_rr": 4.2},
+            "snapshot": {"market": "KOSDAQ", "market_regime": "NORMAL"},
+            "tracking": {"status": "ACTIVE", "trailing_armed": True, "trail_stop_price": 12_500},
+            "error_tags": [],
+        }
+    )
+    applied_res = apply_walkforward_stage_file(stage_path, storage=st_store)
+    assert applied_res["ok"] is True
+    merged_by_id = {s["signal_id"]: s for s in st_store.get_signals()}
+    assert "20261217_888888_A" in merged_by_id
+    assert merged_by_id["20261217_888888_A"]["tracking"]["trailing_armed"] is True
+
+
 

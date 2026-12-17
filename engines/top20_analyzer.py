@@ -375,6 +375,7 @@ def analyze_top20(
     storage: StorageRepo | None = None,
     as_of_date: str | None = None,
     dry_run: bool = False,
+    skip_miss_diagnosis: bool = False,
 ) -> dict[str, Any]:
     """15:50 코스피·코스닥 상승률 TOP 20 역추적(Hit vs Miss) 및 Track D 후보 패턴 큐 누적."""
     store = storage or default_repo
@@ -466,15 +467,24 @@ def analyze_top20(
         mkt_idx_df = index_by_market.get(mkt, index_df)
         try:
             df_full = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
-            diag = _diagnose_why_missed(
-                code,
-                df_full,
-                mkt_idx_df,
-                marcap_krw,
-                provider,
-                market=mkt,
-                adaptive_params=adaptive_params,
-            )
+            if skip_miss_diagnosis:
+                diag = {
+                    "day_offset": "N/A",
+                    "nearest_track": "SKIPPED",
+                    "failure_count": 0,
+                    "failed_reasons": [],
+                    "summary": "과거 워크포워드 고속집계",
+                }
+            else:
+                diag = _diagnose_why_missed(
+                    code,
+                    df_full,
+                    mkt_idx_df,
+                    marcap_krw,
+                    provider,
+                    market=mkt,
+                    adaptive_params=adaptive_params,
+                )
             d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
             supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
             feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)
@@ -535,4 +545,5 @@ def analyze_top20(
     return {
         "summary": day_summary,
         "pattern_entries_added": len(pattern_entries),
+        "pattern_entries": pattern_entries,
     }

@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import copy
 from datetime import datetime
+import json
 import logging
 from pathlib import Path
 import tempfile
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 def _select_stratified_universe(
     universe: list[dict[str, Any]],
-    max_stocks: int = 450,
+    max_stocks: int = 550,
 ) -> list[dict[str, Any]]:
     """KOSPI·KOSDAQ × 4개 시총 티어(소형40/중형35/대형20/초대형5)를 회전율·거래대금 기준으로 균형 추출한다."""
     limit = max(10, int(max_stocks))
@@ -61,7 +62,6 @@ def _select_stratified_universe(
         tval = float(item.get("trading_val") or 0.0)
         mc = float(item.get("marcap") or 0.0)
         turn_pct = (tval / mc * 100.0) if (tval > 0 and mc > 0) else 0.0
-        # 거래대금과 시총회전율을 결합해 실제 스윙 변동성이 살아 있는 활성 주도주 우선 추출 (사후편향 0%)
         return tval * (1.0 + min(3.0, turn_pct))
 
     def _pick_by_cap_tiers(items: list[dict[str, Any]], quota: int) -> list[dict[str, Any]]:
@@ -123,14 +123,23 @@ def _replay_dates_window(
     learning_profile_override: dict[str, Any] | None = None,
     run_top20: bool = True,
     rolling_dna_only: bool = False,
-) -> int:
+    full_diag_dates: set[str] | None = None,
+) -> dict[str, Any]:
     """지정 거래일 구간을 하루씩 Zero-Lookahead 워크포워드로 리플레이한다.
 
-    rolling_dna_only=True 이면 당일 스캔 직후 과거 TOP20 패턴으로 기본 양의 DNA 공식만 무누수 갱신해
-    실전 Baseline(자동학습 가드·대조DNA·Phase4 미적용 상태)을 공정하게 재현한다.
+    장기 구간(180일+)에서도 Train 패턴/TOP20 이력이 디스크 600건 상한으로 조기 절단되지 않도록
+    전체 패턴·TOP20 이력을 무손실 리스트로 함께 반환한다.
     """
     created = 0
-    active_prof = copy.deepcopy(learning_profile_override) if learning_profile_override is not None else store.load_learning_profile()
+    all_patterns: list[dict[str, Any]] = []
+    all_top20: list[dict[str, Any]] = []
+    active_prof = (
+        copy.deepcopy(learning_profile_override)
+        if learning_profile_override is not None
+        else store.load_learning_profile()
+    )
+    diag_keep = full_diag_dates if full_diag_dates is not None else set(dates)
+
     for dt_str in dates:
         slicer.set_date(dt_str)
         dt_obj = datetime.strptime(dt_str, "%Y-%m-%d").replace(hour=14, minute=30, tzinfo=KST)
@@ -147,12 +156,23 @@ def _replay_dates_window(
         created += int(scan_res["stats"]["new_signals_saved"])
         update_error_logs(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
         if run_top20:
-            analyze_top20(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
+            t20_res = analyze_top20(
+                provider=slicer,
+                storage=store,
+                as_of_date=dt_str,
+                dry_run=False,
+                skip_miss_diagnosis=(dt_str not in diag_keep),
+            )
+            sm = t20_res.get("summary")
+            if isinstance(sm, dict) and int(sm.get("top20_count") or 0) > 0:
+                all_top20.append(sm)
+            p_entries = t20_res.get("pattern_entries") or []
+            if p_entries:
+                all_patterns.extend(p_entries)
             if rolling_dna_only:
-                # 다음 거래일부터 적용할 기본 TOP20 양의 DNA 공식만 무누수 갱신 (가드·대조컷·파라미터 보정 없음)
-                pat_list = store.load_pattern_doc().get("patterns") or []
+                # 다음 거래일부터 적용할 기본 TOP20 양의 DNA 공식만 무누수 갱신 (가드·대조컷·Phase4 없음)
                 _update_dynamic_dna_formula(
-                    patterns=pat_list,
+                    patterns=all_patterns,
                     profile=active_prof,
                     as_of_date=dt_str,
                     adjustments=[],
@@ -161,7 +181,11 @@ def _replay_dates_window(
     if dates:
         slicer.set_date(dates[-1])
         update_error_logs(provider=slicer, storage=store, as_of_date=dates[-1], dry_run=False)
-    return created
+    return {
+        "created": created,
+        "all_patterns": all_patterns,
+        "all_top20": all_top20,
+    }
 
 
 def _reset_signal_for_train_cutoff(sig: dict[str, Any]) -> dict[str, Any]:
@@ -183,24 +207,130 @@ def _reset_signal_for_train_cutoff(sig: dict[str, Any]) -> dict[str, Any]:
     return cloned
 
 
+def apply_walkforward_stage(
+    stage_payload: dict[str, Any],
+    storage: StorageRepo | None = None,
+    seed_bootstrap_signals: bool = True,
+) -> dict[str, Any]:
+    """스테이징된 워크포워드 결과를 최신 실전 저장소(LIVE 100% 보존)에 원자적 무충돌 병합한다."""
+    store = storage or default_repo
+    wf_report = dict(stage_payload.get("walkforward_validation") or {})
+    final_date = str(stage_payload.get("final_date") or wf_report.get("run_date") or datetime.now(tz=KST).strftime("%Y-%m-%d"))
+    wf_completed_all = list(stage_payload.get("wf_completed_signals") or [])
+    base_top20_hist = list(stage_payload.get("base_top20_hist") or [])
+    base_patterns = list(stage_payload.get("base_patterns") or [])
+    oos_degraded = bool(wf_report.get("oos_degraded", False))
+    base_oos_metrics = wf_report.get("baseline_oos") or {}
+    cal_oos_metrics = wf_report.get("calibrated_oos") or {}
+
+    seeded_bootstrap_cnt = 0
+    if seed_bootstrap_signals:
+        sig_doc = store.load_signals_doc()
+        existing_live = [
+            s
+            for s in (sig_doc.get("signals") or [])
+            if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"
+        ]
+        live_ids = {str(s.get("signal_id") or "") for s in existing_live}
+        live_day_codes = {
+            (str(s.get("signal_date") or ""), str(s.get("code") or "").zfill(6))
+            for s in existing_live
+        }
+        filtered_boot = [
+            s
+            for s in wf_completed_all
+            if (s.get("tracking") or {}).get("status") == "COMPLETED"
+            and str(s.get("signal_id") or "") not in live_ids
+            and (str(s.get("signal_date") or ""), str(s.get("code") or "").zfill(6)) not in live_day_codes
+        ]
+        filtered_boot.sort(
+            key=lambda s: (str(s.get("signal_date") or ""), str(s.get("signal_id") or ""))
+        )
+        seeded_boot = filtered_boot[-200:]
+        seeded_bootstrap_cnt = len(seeded_boot)
+        merged_sigs = existing_live + seeded_boot
+        merged_sigs.sort(key=lambda s: (str(s.get("signal_date") or ""), str(s.get("signal_id") or "")))
+        sig_doc["signals"] = store._prune_signals(merged_sigs)
+        store.save_signals_doc(sig_doc)
+
+        # 기존 LIVE top20_history 날짜는 절대 덮어쓰지 않고 빈 과거 날짜만 보강
+        existing_top20_dates = {
+            str(d.get("date") or "") for d in (store.load_top20_doc().get("history") or [])
+        }
+        for day_rec in base_top20_hist[-90:]:
+            dt_d = str(day_rec.get("date") or "")
+            if dt_d and dt_d not in existing_top20_dates and int(day_rec.get("top20_count") or 0) > 0:
+                store.upsert_top20_day(day_rec)
+        if base_patterns:
+            store.append_pattern_entries(base_patterns[-600:])
+
+    # walkforward_validation 기록 후 최신 LIVE+BOOTSTRAP 합본으로 최종 AutoLearner 갱신
+    prof_now = store.load_learning_profile()
+    prof_now["walkforward_validation"] = wf_report
+    store.save_learning_profile(prof_now)
+
+    final_learning = run_auto_learning(storage=store, as_of_date=final_date, dry_run=False)
+
+    # 과적합 방어 자동 롤백: OOS에서 기대값이 유의미하게 하락(-0.15R 초과)하면 공격적 델타 초기화
+    if oos_degraded:
+        prof_rb = store.load_learning_profile()
+        ap_rb = dict(prof_rb.get("adaptive_params") or {})
+        ap_rb["max_upper_wick_ratio"] = float(settings.max_upper_wick_ratio)
+        ap_rb["min_projected_rr"] = float(settings.min_projected_rr)
+        ap_rb["weak_regime_min_rr"] = float(settings.weak_regime_min_rr)
+        ap_rb["track_a_dry_vol_ratio_max"] = float(settings.track_a_dry_vol_ratio_max)
+        ap_rb["weak_regime_risk_mult"] = 1.0
+        prof_rb["adaptive_params"] = ap_rb
+        prof_rb["learned_guards"] = {}
+        adjs_rb = list(prof_rb.get("last_adjustments") or [])
+        adjs_rb.append(
+            f"과적합 방어 롤백 (OOS E[R] {float(cal_oos_metrics.get('expectancy_r', 0.0)):+.2f} < "
+            f"기준 {float(base_oos_metrics.get('expectancy_r', 0.0)):+.2f})"
+        )
+        prof_rb["last_adjustments"] = adjs_rb
+        store.save_learning_profile(prof_rb)
+        final_learning["adjustments"] = adjs_rb
+        final_learning["learned_guards"] = {}
+
+    return {
+        "ok": True,
+        "mode": "walkforward",
+        "days_replayed": int(wf_report.get("days_replayed") or 0),
+        "stocks_loaded": int(wf_report.get("stocks_loaded") or 0),
+        "real_supply_stocks": int(wf_report.get("real_supply_stocks") or 0),
+        "signals_created": int(stage_payload.get("signals_created") or len(wf_completed_all)),
+        "seeded_bootstrap_completed": seeded_bootstrap_cnt,
+        "walkforward_validation": wf_report,
+        "learning": final_learning,
+    }
+
+
+def apply_walkforward_stage_file(
+    stage_file: Path | str,
+    storage: StorageRepo | None = None,
+    seed_bootstrap_signals: bool = True,
+) -> dict[str, Any]:
+    path = Path(stage_file)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return apply_walkforward_stage(payload, storage=storage, seed_bootstrap_signals=seed_bootstrap_signals)
+
+
 def run_walkforward_calibration(
     provider: MarketDataProvider,
     storage: StorageRepo | None = None,
-    lookback_days: int = 100,
-    max_stocks: int = 450,
-    train_ratio: float = 0.60,
+    lookback_days: int = 180,
+    max_stocks: int = 550,
+    train_ratio: float = 0.62,
     purge_gap_days: int = 10,
     dry_run: bool = False,
     seed_bootstrap_signals: bool = True,
     fetch_historical_supply: bool = True,
+    stage_file: Path | str | None = None,
 ) -> dict[str, Any]:
     """무누수(Zero-Lookahead) Purged Train/OOS 워크포워드 백테스트 검증 및 안전 보정 엔진.
 
-    1) KOSPI·KOSDAQ 중소형 스윙주 중심 최대 max_stocks 종목을 Naver fchart + 실수급으로 고속 프리페치
-    2) Baseline 전 구간을 무누수 롤링 기본 DNA(가드·대조컷·Phase4 없음)로 리플레이
-    3) Train 구간(선행 60%) 종결 시점까지만 추적 재평가 후 AutoLearner 보정 파라미터 학습 (미래 누수 0%)
-    4) Purge Gap(10거래일) 이후 OOS 구간에 학습 프로필을 동결 적용해 Baseline vs Calibrated 기대값(E[R])·PF 비교
-    5) OOS 과적합 검증을 통과한 경우에만 실전 학습 프로필에 반영 (LIVE 시그널 100% 무손실 보존)
+    - stage_file 지정 시 워킹트리 JSON을 직접 수정하지 않고 스테이지 파일에만 결과를 기록해,
+      장중 실시간 스캐너와 동시 실행 시에도 git reset --hard origin/main 직후 무충돌 병합을 보장한다.
     """
     store = storage or default_repo
     eff_lookback = max(20, int(lookback_days))
@@ -220,7 +350,6 @@ def run_walkforward_calibration(
     if len(replay_dates) < 15:
         return {"ok": False, "reason": "리플레이 거래일 부족", "days_replayed": len(replay_dates), "stocks_loaded": 0}
 
-    # Purged Train / Out-of-Sample 분할 계산
     if len(replay_dates) >= 35:
         train_end_idx = max(15, int(len(replay_dates) * max(0.50, min(0.75, train_ratio))))
         eff_purge = min(max(0, int(purge_gap_days)), max(4, (len(replay_dates) - train_end_idx) // 3))
@@ -249,7 +378,7 @@ def run_walkforward_calibration(
         sess = getattr(tls, "session", None)
         if sess is None:
             sess = requests.Session()
-            adapter = HTTPAdapter(pool_connections=8, pool_maxsize=8)
+            adapter = HTTPAdapter(pool_connections=10, pool_maxsize=10)
             sess.mount("https://", adapter)
             sess.mount("http://", adapter)
             tls.session = sess
@@ -266,7 +395,6 @@ def run_walkforward_calibration(
             return code, df, None
 
         sess = _thread_session()
-        # 실전 KIS 스캐너 API 할당량 경합 방지를 위해 Naver fchart 1회 호출(수정일봉 300봉) 우선, 실패 시 KIS 폴백
         try:
             df = fetch_naver_fchart_ohlcv(code, bars=need_bars, session=sess)
         except Exception:
@@ -280,7 +408,7 @@ def run_walkforward_calibration(
         hist_sup: dict[str, tuple[int, int]] | None = None
         if df is not None and len(df) >= 70 and fetch_historical_supply:
             try:
-                pages = max(3, min(7, (eff_lookback // 18) + 2))
+                pages = max(4, min(11, (eff_lookback // 18) + 2))
                 hist_sup = fetch_naver_historical_supply(code, max_pages=pages, session=sess)
             except Exception as exc:
                 logger.debug("walkforward supply prefetch %s skipped: %s", code, exc)
@@ -289,7 +417,7 @@ def run_walkforward_calibration(
     if is_mock or len(universe) <= 4:
         prefetched = [_prefetch_one(u) for u in universe]
     else:
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=8) as pool:
             prefetched = list(pool.map(_prefetch_one, universe))
 
     real_supply_stocks = 0
@@ -318,6 +446,9 @@ def run_walkforward_calibration(
         historical_supply_cache=historical_supply_cache,
     )
 
+    # 최근 14일(Train 마감 직전 + 전체 마감 직전)만 정밀 미스 진단 수행, 오래된 과거 일자는 DNA/태그/R:R 고속 추출
+    full_diag_dates = set(train_dates[-14:]) | set(replay_dates[-14:])
+
     with tempfile.TemporaryDirectory(prefix="kospi_wf_") as tmp_dir:
         tmp_root = Path(tmp_dir)
         base_store = StorageRepo(data_dir=tmp_root / "baseline")
@@ -326,17 +457,19 @@ def run_walkforward_calibration(
 
         # 1) Baseline 전 구간 리플레이 (무누수 롤링 기본 DNA만 적용, 가드·대조컷·Phase4·보정 파라미터 없음)
         base_profile = base_store.load_learning_profile()
-        _replay_dates_window(
+        base_replay = _replay_dates_window(
             slicer=slicer,
             store=base_store,
             dates=replay_dates,
             learning_profile_override=base_profile,
             run_top20=True,
             rolling_dna_only=True,
+            full_diag_dates=full_diag_dates,
         )
         base_signals = base_store.get_signals()
-        base_patterns = base_store.load_pattern_doc().get("patterns") or []
-        base_top20_hist = base_store.load_top20_doc().get("history") or []
+        # 무손실 전체 패턴·TOP20 이력 확보 (디스크 600건 상한에 의한 Train 조기 절단 방지!)
+        base_patterns = base_replay["all_patterns"] or (base_store.load_pattern_doc().get("patterns") or [])
+        base_top20_hist = base_replay["all_top20"] or (base_store.load_top20_doc().get("history") or [])
 
         # 2) Train 구간(<= train_end_date) 무누수 재구성 및 AutoLearner 학습 (미래 바/TOP20 0% 누수)
         train_sigs_reset = [
@@ -353,7 +486,7 @@ def run_walkforward_calibration(
                 train_store.upsert_top20_day(day_rec)
         train_pats = [p for p in base_patterns if str(p.get("date") or "") <= train_end_date]
         if train_pats:
-            train_store.append_pattern_entries(train_pats)
+            train_store.append_pattern_entries(train_pats[-600:])
 
         slicer.set_date(train_end_date)
         update_error_logs(provider=slicer, storage=train_store, as_of_date=train_end_date, dry_run=False)
@@ -370,7 +503,6 @@ def run_walkforward_calibration(
             rolling_dna_only=False,
         )
 
-        # 코호트별 완료 시그널 집계
         train_completed = [
             s
             for s in train_store.get_signals()
@@ -434,89 +566,52 @@ def run_walkforward_calibration(
             "train_promoted_track_d": list(calibrated_profile.get("promoted_track_d_patterns") or []),
         }
 
-        final_learning: dict[str, Any] = {}
-        seeded_bootstrap_cnt = 0
+        wf_completed_all = [
+            s
+            for s in base_signals
+            if (s.get("tracking") or {}).get("status") == "COMPLETED"
+        ]
+        stage_payload: dict[str, Any] = {
+            "final_date": final_date,
+            "signals_created": len(base_signals),
+            "walkforward_validation": wf_report,
+            "wf_completed_signals": wf_completed_all[-250:],
+            "base_top20_hist": base_top20_hist[-90:],
+            "base_patterns": base_patterns[-600:],
+        }
 
-        if not dry_run:
-            # 4) LIVE 시그널 100% 보존 + 과거 BOOTSTRAP 시그널을 고품질 워크포워드 완료 표본으로 안전 교체
-            if seed_bootstrap_signals:
-                sig_doc = store.load_signals_doc()
-                existing_live = [
-                    s
-                    for s in (sig_doc.get("signals") or [])
-                    if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"
-                ]
-                live_ids = {str(s.get("signal_id") or "") for s in existing_live}
-                live_day_codes = {
-                    (str(s.get("signal_date") or ""), str(s.get("code") or "").zfill(6))
-                    for s in existing_live
-                }
-                wf_completed_all = [
-                    s
-                    for s in base_signals
-                    if (s.get("tracking") or {}).get("status") == "COMPLETED"
-                    and str(s.get("signal_id") or "") not in live_ids
-                    and (str(s.get("signal_date") or ""), str(s.get("code") or "").zfill(6)) not in live_day_codes
-                ]
-                wf_completed_all.sort(
-                    key=lambda s: (str(s.get("signal_date") or ""), str(s.get("signal_id") or ""))
-                )
-                seeded_boot = wf_completed_all[-200:]
-                seeded_bootstrap_cnt = len(seeded_boot)
-                merged_sigs = existing_live + seeded_boot
-                merged_sigs.sort(key=lambda s: (str(s.get("signal_date") or ""), str(s.get("signal_id") or "")))
-                sig_doc["signals"] = store._prune_signals(merged_sigs)
-                store.save_signals_doc(sig_doc)
+        if stage_file is not None:
+            st_path = Path(stage_file)
+            st_path.parent.mkdir(parents=True, exist_ok=True)
+            st_path.write_text(json.dumps(stage_payload, ensure_ascii=False), encoding="utf-8")
+            return {
+                "ok": True,
+                "mode": "walkforward_staged",
+                "stage_file": str(st_path),
+                "days_replayed": len(replay_dates),
+                "stocks_loaded": len(ohlcv_cache),
+                "real_supply_stocks": real_supply_stocks,
+                "signals_created": len(base_signals),
+                "seeded_bootstrap_completed": 0,
+                "walkforward_validation": wf_report,
+                "learning": train_learn,
+            }
 
-                # 기존 LIVE top20_history 날짜는 절대 덮어쓰지 않고 빈 과거 날짜만 보강
-                existing_top20_dates = {
-                    str(d.get("date") or "") for d in (store.load_top20_doc().get("history") or [])
-                }
-                for day_rec in base_top20_hist:
-                    dt_d = str(day_rec.get("date") or "")
-                    if dt_d and dt_d not in existing_top20_dates and int(day_rec.get("top20_count") or 0) > 0:
-                        store.upsert_top20_day(day_rec)
-                if base_patterns:
-                    store.append_pattern_entries(base_patterns)
+        if dry_run:
+            return {
+                "ok": True,
+                "mode": "walkforward",
+                "days_replayed": len(replay_dates),
+                "stocks_loaded": len(ohlcv_cache),
+                "real_supply_stocks": real_supply_stocks,
+                "signals_created": len(base_signals),
+                "seeded_bootstrap_completed": 0,
+                "walkforward_validation": wf_report,
+                "learning": train_learn,
+            }
 
-            # walkforward_validation 기록 후 최종 AutoLearner 갱신
-            prof_now = store.load_learning_profile()
-            prof_now["walkforward_validation"] = wf_report
-            store.save_learning_profile(prof_now)
-
-            final_learning = run_auto_learning(storage=store, as_of_date=final_date, dry_run=False)
-
-            # 과적합 방어 자동 롤백: OOS에서 기대값이 유의미하게 하락(-0.15R 초과)하면 공격적 델타 초기화
-            if oos_degraded:
-                prof_rb = store.load_learning_profile()
-                ap_rb = dict(prof_rb.get("adaptive_params") or {})
-                ap_rb["max_upper_wick_ratio"] = float(settings.max_upper_wick_ratio)
-                ap_rb["min_projected_rr"] = float(settings.min_projected_rr)
-                ap_rb["weak_regime_min_rr"] = float(settings.weak_regime_min_rr)
-                ap_rb["track_a_dry_vol_ratio_max"] = float(settings.track_a_dry_vol_ratio_max)
-                ap_rb["weak_regime_risk_mult"] = 1.0
-                prof_rb["adaptive_params"] = ap_rb
-                prof_rb["learned_guards"] = {}
-                adjs_rb = list(prof_rb.get("last_adjustments") or [])
-                adjs_rb.append(
-                    f"과적합 방어 롤백 (OOS E[R] {cal_oos_metrics['expectancy_r']:+.2f} < "
-                    f"기준 {base_oos_metrics['expectancy_r']:+.2f})"
-                )
-                prof_rb["last_adjustments"] = adjs_rb
-                store.save_learning_profile(prof_rb)
-                final_learning["adjustments"] = adjs_rb
-                final_learning["learned_guards"] = {}
-        else:
-            final_learning = train_learn
-
-    return {
-        "ok": True,
-        "mode": "walkforward",
-        "days_replayed": len(replay_dates),
-        "stocks_loaded": len(ohlcv_cache),
-        "real_supply_stocks": real_supply_stocks,
-        "signals_created": len(base_signals),
-        "seeded_bootstrap_completed": seeded_bootstrap_cnt,
-        "walkforward_validation": wf_report,
-        "learning": final_learning,
-    }
+        return apply_walkforward_stage(
+            stage_payload=stage_payload,
+            storage=store,
+            seed_bootstrap_signals=seed_bootstrap_signals,
+        )

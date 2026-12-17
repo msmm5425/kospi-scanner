@@ -15,15 +15,15 @@ on:
         required: false
         default: "walkforward"
       days:
-        description: "Walk-forward trading days to replay (e.g. 100)"
+        description: "Walk-forward trading days to replay (e.g. 180)"
         type: string
         required: false
-        default: "100"
+        default: "180"
       max_stocks:
-        description: "Balanced KOSPI+KOSDAQ swing stocks to prefetch (e.g. 450)"
+        description: "Balanced KOSPI+KOSDAQ swing stocks to prefetch (e.g. 550)"
         type: string
         required: false
-        default: "450"
+        default: "550"
       notify:
         description: "Send Telegram OOS calibration summary"
         type: boolean
@@ -45,7 +45,7 @@ concurrency:
 jobs:
   bootstrap:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,20 +77,17 @@ jobs:
         with:
           path: ${{ runner.temp }}/kospi_token_cache
           key: ${{ steps.kis_token.outputs.cache_key }}
-      - name: Run walk-forward calibration & learning
+      - name: Run walk-forward calibration & stage result
         env:
           DATA_PROVIDER: ${{ vars.DATA_PROVIDER }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           KIS_API_BASE_URL: ${{ vars.KIS_API_BASE_URL || 'https://openapi.koreainvestment.com:9443' }}
           KIS_TOKEN_CACHE_PATH: ${{ runner.temp }}/kospi_token_cache/kis_token.json
-          KOSPI_TELEGRAM_TOKEN: ${{ secrets.KOSPI_TELEGRAM_TOKEN }}
-          KOSPI_TELEGRAM_CHAT_ID: ${{ secrets.KOSPI_TELEGRAM_CHAT_ID }}
           KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
           INPUT_MODE: ${{ github.event.inputs.mode || 'walkforward' }}
-          INPUT_DAYS: ${{ github.event.inputs.days || '100' }}
-          INPUT_MAX_STOCKS: ${{ github.event.inputs.max_stocks || '450' }}
-          INPUT_NOTIFY: ${{ github.event.inputs.notify == '' && 'true' || github.event.inputs.notify }}
+          INPUT_DAYS: ${{ github.event.inputs.days || '180' }}
+          INPUT_MAX_STOCKS: ${{ github.event.inputs.max_stocks || '550' }}
           INPUT_DRY_RUN: ${{ github.event.inputs.dry_run == '' && 'false' || github.event.inputs.dry_run }}
         run: |
           if ! [[ "$INPUT_DAYS" =~ ^[0-9]+$ ]] || ! [[ "$INPUT_MAX_STOCKS" =~ ^[0-9]+$ ]]; then
@@ -101,32 +98,64 @@ jobs:
             echo "::error::Invalid mode: $INPUT_MODE"
             exit 1
           fi
-          EXTRA_ARGS=""
           if [ "$INPUT_DRY_RUN" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --dry-run"
-          elif [ "$INPUT_NOTIFY" = "true" ]; then
-            EXTRA_ARGS="$EXTRA_ARGS --notify"
+            python main_bootstrap.py --mode "$INPUT_MODE" --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS" --dry-run
+          elif [ "$INPUT_MODE" = "walkforward" ]; then
+            python main_bootstrap.py --mode walkforward --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS" --stage-file "${{ runner.temp }}/wf_stage.json"
+          else
+            python main_bootstrap.py --mode legacy --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS"
           fi
-          python main_bootstrap.py --mode "$INPUT_MODE" --days "$INPUT_DAYS" --max-stocks "$INPUT_MAX_STOCKS" $EXTRA_ARGS
-      - name: Commit walk-forward learning data
+      - name: Merge fresh LIVE state and commit walk-forward learning data
         if: github.event.inputs.dry_run != 'true' && github.event.inputs.dry_run != true
+        env:
+          KOSPI_TELEGRAM_TOKEN: ${{ secrets.KOSPI_TELEGRAM_TOKEN }}
+          KOSPI_TELEGRAM_CHAT_ID: ${{ secrets.KOSPI_TELEGRAM_CHAT_ID }}
+          KOSPI_STRATEGY_PARAMS_JSON: ${{ secrets.KOSPI_STRATEGY_PARAMS_JSON }}
+          INPUT_MODE: ${{ github.event.inputs.mode || 'walkforward' }}
+          INPUT_NOTIFY: ${{ github.event.inputs.notify == '' && 'true' || github.event.inputs.notify }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore(learn): walk-forward OOS calibration state [skip ci]"
-            PUSHED=0
-            for i in 1 2 3; do
-              if git pull --rebase origin main && git push origin HEAD:main; then
+          STAGE_PATH="${{ runner.temp }}/wf_stage.json"
+          RES_PATH="${{ runner.temp }}/wf_result.json"
+          PUSHED=0
+          if [ "$INPUT_MODE" = "walkforward" ] && [ -f "$STAGE_PATH" ]; then
+            for i in 1 2 3 4 5; do
+              git fetch origin main
+              git reset --hard origin/main
+              python main_bootstrap.py --apply-stage "$STAGE_PATH" --result-out "$RES_PATH"
+              git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
+              if git diff --cached --quiet; then
                 PUSHED=1
                 break
               fi
-              git rebase --abort || true
+              git commit -m "chore(learn): walk-forward OOS calibration state [skip ci]"
+              if git push origin HEAD:main; then
+                PUSHED=1
+                break
+              fi
               sleep 3
             done
-            if [ "$PUSHED" != "1" ]; then
-              echo "::error::Walk-forward learning git push failed after 3 retries"
-              exit 1
+            if [ "$PUSHED" = "1" ] && [ "$INPUT_NOTIFY" = "true" ] && [ -f "$RES_PATH" ]; then
+              python main_bootstrap.py --notify-from "$RES_PATH"
             fi
+          else
+            git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(learn): bootstrap walk-forward learning state [skip ci]"
+              for i in 1 2 3; do
+                if git pull --rebase origin main && git push origin HEAD:main; then
+                  PUSHED=1
+                  break
+                fi
+                git rebase --abort || true
+                sleep 3
+              done
+            else
+              PUSHED=1
+            fi
+          fi
+          if [ "$PUSHED" != "1" ]; then
+            echo "::error::Walk-forward learning git push failed after retries"
+            exit 1
           fi
