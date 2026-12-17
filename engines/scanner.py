@@ -354,6 +354,7 @@ def run_scan(
             trading_dates=trading_dates,
             cooldown_days=settings.cooldown_trading_days,
             signals_cache=signals_snapshot,
+            exclude_bootstrap=(str(origin or "LIVE").upper() != "BOOTSTRAP"),
         )
         if in_cd:
             stats["cooldown_skipped"] += 1

@@ -3716,5 +3716,66 @@ def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
     assert "20261217_888888_A" in merged_by_id
     assert merged_by_id["20261217_888888_A"]["tracking"]["trailing_armed"] is True
 
+    # 9. 옵션2 회귀 검증: BOOTSTRAP 5일 쿨다운 적용(LIVE는 무시) + 장기 코호트 120일 반감기·E[R]/PF 자동유보 검증
+    cd_store = StorageRepo(data_dir=tmp_path / "boot_cd")
+    cd_dates = _trading_dates(160, end="2026-12-16")
+    df_cd = _make_track_a_vcp_df(cd_dates)
+    cd_prov = MockProvider(
+        universe=[{"code": "100010", "name": "쿨다운테스트", "market": "KOSPI", "marcap": 600_000_000_000, "trading_val": float(df_cd.iloc[-1]["amount"]), "price": float(df_cd.iloc[-1]["close"]), "chg_pct": 4.2}],
+        ohlcv_map={"100010": df_cd},
+        supply_map={"100010": sup_ok},
+        index_df=_make_index_df(cd_dates, weak=False),
+    )
+    # 1) BOOTSTRAP 첫 포착 -> 저장 후 즉시 재스캔(BOOTSTRAP) 시 쿨다운 차단 확인
+    r_boot1 = run_scan(provider=cd_prov, storage=cd_store, now_kst=datetime(2026, 12, 16, 14, 30, tzinfo=KST), send_notifications=False, origin="BOOTSTRAP")
+    assert r_boot1["stats"]["matched_count"] == 1
+    r_boot2 = run_scan(provider=cd_prov, storage=cd_store, now_kst=datetime(2026, 12, 16, 14, 30, tzinfo=KST), send_notifications=False, origin="BOOTSTRAP")
+    assert r_boot2["stats"]["cooldown_skipped"] == 1 and r_boot2["stats"]["matched_count"] == 0
+    # 2) 동일 종목을 LIVE 스캔할 때는 BOOTSTRAP 쿨다운에 막히지 않음 확인
+    r_live = run_scan(provider=cd_prov, storage=cd_store, now_kst=datetime(2026, 12, 16, 14, 35, tzinfo=KST), send_notifications=False, origin="LIVE")
+    assert r_live["stats"]["cooldown_skipped"] == 0 and r_live["stats"]["matched_count"] == 1
+
+    # 3) 4개월 전(110일 전) BOOTSTRAP Track C 14전 1승 13패(아웃라이어 1건으로 avg_mfe > 4.0%) -> 120일 반감기+PF/E[R] 기준 자동 유보 & 가드 차단 확인
+    hl_store = StorageRepo(data_dir=tmp_path / "hl_120")
+    # 1건 아웃라이어 승자(+65% MFE -> 전체 avg_mfe > 4.0% 유발, 하지만 실현은 +0.5R 소익) + 13건 완패(-1.07R)
+    hl_store.upsert_signal(
+        {
+            "signal_id": "20260901_770000_C",
+            "signal_date": "2026-09-01",
+            "origin": "BOOTSTRAP",
+            "market": "KOSPI",
+            "code": "770000",
+            "name": "아웃라이어C",
+            "track": "TRACK_C_TURNAROUND",
+            "entry_price": 10_000,
+            "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.5},
+            "snapshot": {"market": "KOSPI", "sub_mode": "MA60_120_TURN", "marcap_uk": 5000.0, "rs_20d_diff": 8.0, "market_regime": "NORMAL"},
+            "tracking": {"status": "COMPLETED", "mfe_pct": 65.0, "mae_pct": -1.0, "hit_10pct": True, "hit_3r": True, "realized_pct": 2.5, "realized_r": 0.5},
+            "error_tags": [],
+        }
+    )
+    for k in range(1, 14):
+        hl_store.upsert_signal(
+            {
+                "signal_id": f"202609{(k % 20) + 1:02d}_{770000 + k}_C",
+                "signal_date": f"2026-09-{(k % 20) + 1:02d}",
+                "origin": "BOOTSTRAP",
+                "market": "KOSPI",
+                "code": f"{770000 + k}",
+                "name": f"출혈C{k}",
+                "track": "TRACK_C_TURNAROUND",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.2},
+                "snapshot": {"market": "KOSPI", "sub_mode": "MA60_120_TURN", "marcap_uk": 5000.0, "rs_20d_diff": 8.0, "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": True, "autopsy_type": "TOXIC_BREAKOUT", "mfe_pct": 1.0, "mae_pct": -8.0, "hit_10pct": False, "hit_3r": False, "realized_pct": -5.35, "realized_r": -1.07},
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    hl_res = run_auto_learning(storage=hl_store, as_of_date="2026-12-17")
+    assert "TRACK_C_TURNAROUND" in hl_res["adaptive_params"]["disabled_tracks"]
+    assert hl_res["toxic_patterns"]["TRACK_C_TURNAROUND|NORMAL"]["eff_n"] >= 6.0
+    assert hl_res["toxic_patterns"]["TRACK_C_TURNAROUND|NORMAL"]["blocked"] is True
+
+
 
 

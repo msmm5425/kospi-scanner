@@ -412,8 +412,10 @@ def _adjust_tracks_and_a_dry(
             tr in main_tracks
             and len(tr_comp) >= 12
             and tr_3r_rate < 10.0
-            and tr_avg_mfe < 4.0
-            and tr_exp_r < -0.15
+            and (
+                (tr_avg_mfe < 4.0 and tr_exp_r < -0.15)
+                or (tr_exp_r <= -0.35 and tr_exp["profit_factor"] < 0.50)
+            )
         ):
             underperforming_main.append((tr_exp_r, tr_avg_mfe, tr))
 
@@ -808,8 +810,9 @@ def _update_toxic_patterns_bayesian(
     as_of_date: str,
     profile: dict[str, Any],
     adjustments: list[str],
+    half_life_days: float = 21.0,
 ) -> None:
-    """21일 반감기 + 베이지안 스무딩(사전손실 50%) + 사후부검 가중치로 독성 트랙/국면을 탐지한다."""
+    """코호트 적응 반감기 + 베이지안 스무딩(사전손실 50%) + 사후부검 가중치로 독성 트랙/국면을 탐지한다."""
     prev_toxic = dict(profile.get("toxic_patterns") or {})
     groups: dict[str, dict[str, Any]] = {}
 
@@ -817,7 +820,7 @@ def _update_toxic_patterns_bayesian(
         tr_group = _track_group(str(sig.get("track") or ""))
         regime = str((sig.get("snapshot") or {}).get("market_regime") or "NORMAL").upper()
         key = f"{tr_group}|{regime}"
-        w = _signal_recency_weight(sig, as_of_date, half_life_days=21.0)
+        w = _signal_recency_weight(sig, as_of_date, half_life_days=half_life_days)
         lost = _autopsy_loss_weight(sig)
         bucket = groups.setdefault(key, {"count": 0, "eff_n": 0.0, "eff_losses": 0.0, "sigs": []})
         bucket["count"] += 1
@@ -856,6 +859,7 @@ def _update_feature_matrix_and_guards(
     as_of_date: str,
     profile: dict[str, Any],
     adjustments: list[str],
+    half_life_days: float = 28.0,
 ) -> None:
     """트랙·서브모드·시장(KOSPI/KOSDAQ)·시총·RS·오더플로우 멀티차원 성과 매트릭스 및 자동만료 마이크로 가드 학습."""
     prev_guards = dict(profile.get("learned_guards") or {})
@@ -880,7 +884,7 @@ def _update_feature_matrix_and_guards(
         by_market_sigs.setdefault(mkt, []).append(sig)
         by_orderflow_sigs.setdefault(of_st, []).append(sig)
 
-        w = _signal_recency_weight(sig, as_of_date, half_life_days=28.0)
+        w = _signal_recency_weight(sig, as_of_date, half_life_days=half_life_days)
         lost = _autopsy_loss_weight(sig)
 
         candidate_keys = [
@@ -1331,17 +1335,22 @@ def run_auto_learning(
         adjustments=adjustments,
         completed_signals=effective_completed,
     )
+    # 장기 워크포워드 혼합 코호트(180일)에서는 21일 반감기가 3~6개월 표본을 98% 소멸시키므로 120일 적응 반감기 적용
+    toxic_hl = 21.0 if cohort_mode == "LIVE_ONLY" else 120.0
+    guard_hl = 28.0 if cohort_mode == "LIVE_ONLY" else 120.0
     _update_toxic_patterns_bayesian(
         effective_completed=effective_completed,
         as_of_date=eff_date,
         profile=profile,
         adjustments=adjustments,
+        half_life_days=toxic_hl,
     )
     _update_feature_matrix_and_guards(
         effective_completed=effective_completed,
         as_of_date=eff_date,
         profile=profile,
         adjustments=adjustments,
+        half_life_days=guard_hl,
     )
 
     expectancy = compute_expectancy_metrics(effective_completed)

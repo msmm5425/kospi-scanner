@@ -399,7 +399,8 @@ def run_walkforward_calibration(
             df = fetch_naver_fchart_ohlcv(code, bars=need_bars, session=sess)
         except Exception:
             df = None
-        if df is None or len(df) < 70:
+        # Naver fchart 응답 자체가 비었을 때만 KIS 폴백 (정상 응답이지만 70봉 미만인 신규상장주는 KIS 타임아웃 방지 위해 즉시 스킵)
+        if df is None or df.empty:
             try:
                 df = provider.get_daily_ohlcv(code, bars=need_bars)
             except Exception as exc:
