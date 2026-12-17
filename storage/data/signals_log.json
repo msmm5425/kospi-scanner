@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17 11:43:09 KST",
+  "updated_at": "2026-12-17 12:09:35 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -62,13 +62,13 @@
         "market": "KOSPI",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 7.16,
-        "marcap_uk": 764.9,
+        "marcap_uk": 761.5,
         "trading_val_uk": 36.7,
-        "turn_mc_pct": 4.8,
+        "turn_mc_pct": 4.82,
         "turnover_override_used": false,
         "atr14_pct": 3.63,
         "rs_20d_diff": 8.99,
-        "rs_60d_diff": -12.91,
+        "rs_60d_diff": 13.67,
         "vol_ratio_20d": 774.5,
         "upper_wick_ratio": 0.103,
         "flat_bar_pct": 0.0,
@@ -245,13 +245,13 @@
         "market": "KOSPI",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 2.55,
-        "marcap_uk": 3179.8,
+        "marcap_uk": 3163.4,
         "trading_val_uk": 207.1,
-        "turn_mc_pct": 6.51,
+        "turn_mc_pct": 6.55,
         "turnover_override_used": false,
         "atr14_pct": 8.78,
         "rs_20d_diff": 17.45,
-        "rs_60d_diff": 18.19,
+        "rs_60d_diff": 37.67,
         "vol_ratio_20d": 137.9,
         "upper_wick_ratio": 0.315,
         "flat_bar_pct": 0.0,
@@ -342,189 +342,6 @@
       ]
     },
     {
-      "signal_id": "20260410_003010_B",
-      "signal_date": "2026-04-10",
-      "origin": "BOOTSTRAP",
-      "market": "KOSPI",
-      "session": "REGULAR",
-      "code": "003010",
-      "name": "혜인",
-      "track": "TRACK_B_PULLBACK",
-      "track_label": "Track B (S-R Flip 저항·지지 전환)",
-      "entry_price": 6050,
-      "max_entry_price": 6100,
-      "session_info": {
-        "session": "REGULAR",
-        "captured_time_kst": "14:30 KST",
-        "regular_ref_date": "2026-04-10",
-        "regular_entry_price": 6050,
-        "max_entry_price": 6100,
-        "ext_ref_price": null,
-        "ext_gap_vs_regular_pct": null,
-        "ext_market_code": null,
-        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)"
-      },
-      "rr_geometry": {
-        "invalidation_ref_price": 5740,
-        "risk_pct": 5.12,
-        "nearest_resistance_price": null,
-        "clear_upside_pct": 30.0,
-        "projected_rr": 5.79,
-        "is_blue_sky": true,
-        "max_entry_price": 6100,
-        "structural_tp_levels": [
-          {
-            "level": 1,
-            "label": "TP1",
-            "price": 6710,
-            "pct": 10.9,
-            "r_mult": 2.13
-          },
-          {
-            "level": 2,
-            "label": "TP2",
-            "price": 7290,
-            "pct": 20.5,
-            "r_mult": 4.0
-          },
-          {
-            "level": 3,
-            "label": "TP3",
-            "price": 8020,
-            "pct": 32.6,
-            "r_mult": 6.35
-          }
-        ],
-        "tp_regime_mult": 1.0
-      },
-      "snapshot": {
-        "market": "KOSPI",
-        "sub_mode": "SR_FLIP",
-        "chg_pct": 1.68,
-        "marcap_uk": 772.6,
-        "trading_val_uk": 12.3,
-        "turn_mc_pct": 1.59,
-        "turnover_override_used": true,
-        "atr14_pct": 3.61,
-        "rs_20d_diff": 5.47,
-        "rs_60d_diff": -11.01,
-        "vol_ratio_20d": 172.2,
-        "upper_wick_ratio": 0.125,
-        "flat_bar_pct": 0.0,
-        "weak_elastic_leader": false,
-        "ppo_1d": 2.38,
-        "ppo_1w": 1.63,
-        "weekly_tag": "1W PPO·10MA강세",
-        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)",
-        "orderflow_state": "NEUTRAL",
-        "orderflow_badge": "⚪중립",
-        "exec_strength": null,
-        "program_net_qty": null,
-        "frgn_intraday_qty": null,
-        "intraday_buy_vol_pct": null,
-        "box_stealth_tags": [],
-        "intraday_vwap_ok": null,
-        "intraday_mss_5m_ok": null,
-        "frgn_today": 9129,
-        "orgn_today": 9130,
-        "frgn_3d": 38337,
-        "orgn_3d": 38338,
-        "obv_trend": "우상향",
-        "market_regime": "NORMAL",
-        "regime_reason": "정상/강세"
-      },
-      "tracking": {
-        "status": "COMPLETED",
-        "days_elapsed": 10,
-        "mfe_pct": 45.12,
-        "mae_pct": -3.31,
-        "max_r_multiple": 8.81,
-        "hit_10pct": true,
-        "hit_20pct": true,
-        "hit_30pct": true,
-        "hit_3r": true,
-        "closes": {
-          "d1": 5930,
-          "d3": 6050,
-          "d5": 6180,
-          "d7": 7530,
-          "d10": 7020
-        },
-        "pre_mfe_mae_pct": -3.31,
-        "stopped_out": false,
-        "stop_day": null,
-        "sl_settled": false,
-        "early_completed": false,
-        "daily_path": [
-          [
-            -2.31,
-            0.17,
-            -3.31,
-            -1.98
-          ],
-          [
-            -0.66,
-            1.65,
-            -1.49,
-            0.0
-          ],
-          [
-            1.98,
-            1.98,
-            -3.31,
-            0.0
-          ],
-          [
-            1.16,
-            1.16,
-            -1.32,
-            -0.99
-          ],
-          [
-            -0.99,
-            2.48,
-            -2.31,
-            2.15
-          ],
-          [
-            2.98,
-            32.73,
-            1.49,
-            32.73
-          ],
-          [
-            37.69,
-            45.12,
-            23.14,
-            24.46
-          ],
-          [
-            24.79,
-            31.9,
-            19.01,
-            23.14
-          ],
-          [
-            24.79,
-            27.77,
-            14.71,
-            16.53
-          ],
-          [
-            16.69,
-            19.17,
-            15.04,
-            16.03
-          ]
-        ],
-        "close_type": "TRAILING_100_PROFIT",
-        "exit_price": 7550,
-        "realized_pct": 24.44,
-        "realized_r": 4.77
-      },
-      "error_tags": []
-    },
-    {
       "signal_id": "20260410_139130_A",
       "signal_date": "2026-04-10",
       "origin": "BOOTSTRAP",
@@ -590,7 +407,7 @@
         "turnover_override_used": false,
         "atr14_pct": 4.07,
         "rs_20d_diff": 1.75,
-        "rs_60d_diff": 0.19,
+        "rs_60d_diff": 1.82,
         "vol_ratio_20d": 550.0,
         "upper_wick_ratio": 0.291,
         "flat_bar_pct": 0.0,
@@ -775,7 +592,7 @@
         "turnover_override_used": false,
         "atr14_pct": 3.63,
         "rs_20d_diff": 4.22,
-        "rs_60d_diff": -17.12,
+        "rs_60d_diff": 1.65,
         "vol_ratio_20d": 397.0,
         "upper_wick_ratio": 0.27,
         "flat_bar_pct": 0.0,
@@ -893,57 +710,57 @@
       "error_tags": []
     },
     {
-      "signal_id": "20260427_009450_A",
+      "signal_id": "20260427_001390_A",
       "signal_date": "2026-04-27",
       "origin": "BOOTSTRAP",
       "market": "KOSPI",
       "session": "REGULAR",
-      "code": "009450",
-      "name": "경동나비엔",
+      "code": "001390",
+      "name": "KG케미칼",
       "track": "TRACK_A_VCP",
       "track_label": "Track A (VCP·CVD 매집 돌파)",
-      "entry_price": 75700,
-      "max_entry_price": 75800,
+      "entry_price": 6250,
+      "max_entry_price": 6290,
       "session_info": {
         "session": "REGULAR",
         "captured_time_kst": "14:30 KST",
         "regular_ref_date": "2026-04-27",
-        "regular_entry_price": 75700,
-        "max_entry_price": 75800,
+        "regular_entry_price": 6250,
+        "max_entry_price": 6290,
         "ext_ref_price": null,
         "ext_gap_vs_regular_pct": null,
         "ext_market_code": null,
         "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)"
       },
       "rr_geometry": {
-        "invalidation_ref_price": 71300,
-        "risk_pct": 5.81,
+        "invalidation_ref_price": 5920,
+        "risk_pct": 5.28,
         "nearest_resistance_price": null,
         "clear_upside_pct": 30.0,
-        "projected_rr": 5.1,
+        "projected_rr": 5.62,
         "is_blue_sky": true,
-        "max_entry_price": 75800,
+        "max_entry_price": 6290,
         "structural_tp_levels": [
           {
             "level": 1,
             "label": "TP1",
-            "price": 83800,
-            "pct": 10.7,
-            "r_mult": 1.84
+            "price": 7000,
+            "pct": 12.0,
+            "r_mult": 2.27
           },
           {
             "level": 2,
             "label": "TP2",
-            "price": 94200,
-            "pct": 24.4,
-            "r_mult": 4.2
+            "price": 7880,
+            "pct": 26.1,
+            "r_mult": 4.94
           },
           {
             "level": 3,
             "label": "TP3",
-            "price": 105600,
-            "pct": 39.5,
-            "r_mult": 6.8
+            "price": 9060,
+            "pct": 45.0,
+            "r_mult": 8.52
           }
         ],
         "tp_regime_mult": 1.0
@@ -951,20 +768,20 @@
       "snapshot": {
         "market": "KOSPI",
         "sub_mode": "CVD_VCP",
-        "chg_pct": 6.02,
-        "marcap_uk": 11063.4,
-        "trading_val_uk": 103.6,
-        "turn_mc_pct": 0.94,
+        "chg_pct": 4.17,
+        "marcap_uk": 4150.2,
+        "trading_val_uk": 84.7,
+        "turn_mc_pct": 2.04,
         "turnover_override_used": false,
-        "atr14_pct": 3.57,
-        "rs_20d_diff": 0.61,
-        "rs_60d_diff": -0.25,
-        "vol_ratio_20d": 258.4,
-        "upper_wick_ratio": 0.022,
+        "atr14_pct": 3.99,
+        "rs_20d_diff": -4.69,
+        "rs_60d_diff": 4.96,
+        "vol_ratio_20d": 212.7,
+        "upper_wick_ratio": 0.312,
         "flat_bar_pct": 0.0,
         "weak_elastic_leader": false,
-        "ppo_1d": 3.61,
-        "ppo_1w": 1.14,
+        "ppo_1d": 3.21,
+        "ppo_1w": 3.37,
         "weekly_tag": "1W PPO·10MA강세",
         "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)",
         "orderflow_state": "NEUTRAL",
@@ -976,10 +793,10 @@
         "box_stealth_tags": [],
         "intraday_vwap_ok": null,
         "intraday_mss_5m_ok": null,
-        "frgn_today": 7845,
-        "orgn_today": 7846,
-        "frgn_3d": 11667,
-        "orgn_3d": 11668,
+        "frgn_today": 30498,
+        "orgn_today": 30498,
+        "frgn_3d": 30498,
+        "orgn_3d": 30498,
         "obv_trend": "우상향",
         "market_regime": "NORMAL",
         "regime_reason": "정상/강세"
@@ -987,100 +804,286 @@
       "tracking": {
         "status": "COMPLETED",
         "days_elapsed": 10,
-        "mfe_pct": 5.81,
-        "mae_pct": -9.51,
-        "max_r_multiple": 1.0,
-        "hit_10pct": false,
+        "mfe_pct": 18.4,
+        "mae_pct": -14.24,
+        "max_r_multiple": 3.48,
+        "hit_10pct": true,
         "hit_20pct": false,
         "hit_30pct": false,
-        "hit_3r": false,
+        "hit_3r": true,
         "closes": {
-          "d1": 72300,
-          "d3": 77700,
-          "d5": 74800,
-          "d7": 73000,
-          "d10": 70100
+          "d1": 6140,
+          "d3": 7070,
+          "d5": 6320,
+          "d7": 6110,
+          "d10": 5430
         },
-        "pre_mfe_mae_pct": -5.28,
+        "pre_mfe_mae_pct": -2.08,
         "stopped_out": true,
         "stop_day": 8,
         "sl_settled": true,
         "early_completed": false,
         "daily_path": [
           [
-            -0.26,
-            -0.26,
-            -4.49,
-            -4.49
+            0.0,
+            1.6,
+            -2.08,
+            -1.76
           ],
           [
-            -4.1,
-            2.64,
-            -5.28,
-            1.72
+            -1.44,
+            3.52,
+            -1.76,
+            1.76
           ],
           [
-            4.36,
-            5.81,
-            0.4,
-            2.64
+            1.92,
+            18.4,
+            -0.64,
+            13.12
           ],
           [
-            4.23,
-            5.28,
-            -0.26,
-            1.59
+            13.44,
+            13.6,
+            4.0,
+            4.8
           ],
           [
-            0.79,
-            1.19,
-            -3.04,
-            -1.19
+            4.32,
+            6.4,
+            -0.8,
+            1.12
           ],
           [
-            -1.19,
-            -0.53,
-            -3.57,
-            -1.59
+            0.48,
+            2.24,
+            -2.88,
+            -1.76
           ],
           [
-            -2.38,
-            -1.59,
-            -4.62,
-            -3.57
+            -1.76,
+            -0.16,
+            -4.8,
+            -2.24
           ],
           [
-            -3.96,
-            -3.17,
-            -9.51,
-            -5.55
+            -2.24,
+            -0.64,
+            -8.96,
+            -8.8
           ],
           [
-            -5.28,
-            -4.49,
-            -9.11,
-            -5.02
+            -8.0,
+            -6.24,
+            -12.0,
+            -9.92
           ],
           [
-            -5.28,
-            -3.57,
-            -8.92,
-            -7.4
+            -10.4,
+            -9.28,
+            -14.24,
+            -13.12
           ]
         ],
-        "close_type": "STOP_LOSS",
-        "exit_price": 71300,
-        "realized_pct": -6.16,
-        "realized_r": -1.06,
+        "close_type": "TRAILING_100_PROFIT",
+        "exit_price": 6660,
+        "realized_pct": 6.21,
+        "realized_r": 1.18,
+        "autopsy_done": true,
+        "autopsy_type": "TOXIC_BREAKOUT",
+        "autopsy_rebound_from_entry_pct": -5.28,
+        "autopsy_rebound_from_sl_pct": 0.0,
+        "autopsy_drop_from_sl_pct": -9.46
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20260427_306200_A",
+      "signal_date": "2026-04-27",
+      "origin": "BOOTSTRAP",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "306200",
+      "name": "세아제강",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·CVD 매집 돌파)",
+      "entry_price": 162600,
+      "max_entry_price": 164800,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "14:30 KST",
+        "regular_ref_date": "2026-04-27",
+        "regular_entry_price": 162600,
+        "max_entry_price": 164800,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 155000,
+        "risk_pct": 4.67,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 6.35,
+        "is_blue_sky": true,
+        "max_entry_price": 164800,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 181600,
+            "pct": 11.7,
+            "r_mult": 2.5
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 204500,
+            "pct": 25.8,
+            "r_mult": 5.51
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 230000,
+            "pct": 41.5,
+            "r_mult": 8.87
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "CVD_VCP",
+        "chg_pct": 5.38,
+        "marcap_uk": 4611.8,
+        "trading_val_uk": 68.2,
+        "turn_mc_pct": 1.48,
+        "turnover_override_used": false,
+        "atr14_pct": 4.07,
+        "rs_20d_diff": -0.37,
+        "rs_60d_diff": 17.19,
+        "vol_ratio_20d": 152.5,
+        "upper_wick_ratio": 0.106,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 3.2,
+        "ppo_1w": 5.64,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "⚪중립",
+        "exec_strength": null,
+        "program_net_qty": null,
+        "frgn_intraday_qty": null,
+        "intraday_buy_vol_pct": null,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": null,
+        "intraday_mss_5m_ok": null,
+        "frgn_today": 1983,
+        "orgn_today": 1983,
+        "frgn_3d": 3379,
+        "orgn_3d": 3380,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "COMPLETED",
+        "days_elapsed": 10,
+        "mfe_pct": 16.24,
+        "mae_pct": -6.52,
+        "max_r_multiple": 3.48,
+        "hit_10pct": true,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": true,
+        "closes": {
+          "d1": 183000,
+          "d3": 177400,
+          "d5": 179200,
+          "d7": 174000,
+          "d10": 159600
+        },
+        "pre_mfe_mae_pct": -2.58,
+        "stopped_out": true,
+        "stop_day": 9,
+        "sl_settled": true,
+        "early_completed": false,
+        "daily_path": [
+          [
+            0.43,
+            16.24,
+            -2.58,
+            12.55
+          ],
+          [
+            10.33,
+            14.08,
+            2.09,
+            11.44
+          ],
+          [
+            12.42,
+            12.42,
+            7.01,
+            9.1
+          ],
+          [
+            7.63,
+            12.55,
+            4.8,
+            10.58
+          ],
+          [
+            14.82,
+            14.82,
+            8.24,
+            10.21
+          ],
+          [
+            10.15,
+            10.15,
+            5.54,
+            7.01
+          ],
+          [
+            6.4,
+            7.01,
+            3.63,
+            7.01
+          ],
+          [
+            6.21,
+            6.21,
+            0.25,
+            0.31
+          ],
+          [
+            0.37,
+            1.91,
+            -6.52,
+            -4.06
+          ],
+          [
+            -3.69,
+            0.49,
+            -5.84,
+            -1.85
+          ]
+        ],
+        "close_type": "TRAILING_100_PROFIT",
+        "exit_price": 170100,
+        "realized_pct": 4.26,
+        "realized_r": 0.91,
         "autopsy_done": true,
         "autopsy_type": "NEUTRAL_CHOP",
-        "autopsy_rebound_from_entry_pct": -3.57,
-        "autopsy_rebound_from_sl_pct": 2.38,
-        "autopsy_drop_from_sl_pct": -3.51
+        "autopsy_rebound_from_entry_pct": 0.49,
+        "autopsy_rebound_from_sl_pct": 5.42,
+        "autopsy_drop_from_sl_pct": -1.23
       },
-      "error_tags": [
-        "D1_FAILED_FOLLOWTHROUGH"
-      ]
+      "error_tags": []
     },
     {
       "signal_id": "20260428_002990_A",
@@ -1142,13 +1145,13 @@
         "market": "KOSPI",
         "sub_mode": "TTM_SQUEEZE",
         "chg_pct": 5.1,
-        "marcap_uk": 2158.4,
+        "marcap_uk": 2149.9,
         "trading_val_uk": 30.1,
         "turn_mc_pct": 1.4,
         "turnover_override_used": false,
         "atr14_pct": 5.21,
         "rs_20d_diff": -6.68,
-        "rs_60d_diff": 8.3,
+        "rs_60d_diff": 5.67,
         "vol_ratio_20d": 213.7,
         "upper_wick_ratio": 0.263,
         "flat_bar_pct": 0.0,
@@ -1250,6 +1253,174 @@
       ]
     },
     {
+      "signal_id": "20260429_097950_A",
+      "signal_date": "2026-04-29",
+      "origin": "BOOTSTRAP",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "097950",
+      "name": "CJ제일제당",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·CVD 매집 돌파)",
+      "entry_price": 243500,
+      "max_entry_price": 246000,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "14:30 KST",
+        "regular_ref_date": "2026-04-29",
+        "regular_entry_price": 243500,
+        "max_entry_price": 246000,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 231500,
+        "risk_pct": 4.93,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 6.01,
+        "is_blue_sky": true,
+        "max_entry_price": 246000,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 263000,
+            "pct": 8.0,
+            "r_mult": 1.62
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 299000,
+            "pct": 22.8,
+            "r_mult": 4.62
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 333000,
+            "pct": 36.8,
+            "r_mult": 7.46
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "CVD_VCP",
+        "chg_pct": 4.51,
+        "marcap_uk": 36656.9,
+        "trading_val_uk": 308.6,
+        "turn_mc_pct": 0.84,
+        "turnover_override_used": false,
+        "atr14_pct": 2.26,
+        "rs_20d_diff": -11.44,
+        "rs_60d_diff": 6.65,
+        "vol_ratio_20d": 150.6,
+        "upper_wick_ratio": 0.12,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 2.27,
+        "ppo_1w": 1.44,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "⚪중립",
+        "exec_strength": null,
+        "program_net_qty": null,
+        "frgn_intraday_qty": null,
+        "intraday_buy_vol_pct": null,
+        "box_stealth_tags": [
+          "횡보 속 스텔스 매집"
+        ],
+        "intraday_vwap_ok": null,
+        "intraday_mss_5m_ok": null,
+        "frgn_today": 5778,
+        "orgn_today": 5779,
+        "frgn_3d": 3658,
+        "orgn_3d": 3658,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "COMPLETED",
+        "days_elapsed": 6,
+        "mfe_pct": 3.49,
+        "mae_pct": -8.01,
+        "max_r_multiple": 0.71,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": 246500,
+          "d3": 230000,
+          "d5": 229000,
+          "d7": null,
+          "d10": null
+        },
+        "pre_mfe_mae_pct": -0.62,
+        "stopped_out": true,
+        "stop_day": 3,
+        "sl_settled": true,
+        "early_completed": true,
+        "daily_path": [
+          [
+            0.0,
+            3.49,
+            -0.62,
+            1.23
+          ],
+          [
+            2.26,
+            2.67,
+            -2.05,
+            -1.03
+          ],
+          [
+            -1.44,
+            -1.23,
+            -5.54,
+            -5.54
+          ],
+          [
+            -3.9,
+            -3.9,
+            -6.37,
+            -4.93
+          ],
+          [
+            -5.54,
+            -4.93,
+            -7.6,
+            -5.95
+          ],
+          [
+            -7.19,
+            -5.34,
+            -8.01,
+            -7.39
+          ]
+        ],
+        "close_type": "STOP_LOSS",
+        "exit_price": 231500,
+        "realized_pct": -5.28,
+        "realized_r": -1.07,
+        "autopsy_done": true,
+        "autopsy_type": "NEUTRAL_CHOP",
+        "autopsy_rebound_from_entry_pct": -3.9,
+        "autopsy_rebound_from_sl_pct": 1.08,
+        "autopsy_drop_from_sl_pct": -3.24
+      },
+      "error_tags": [
+        "SUPPLY_REVERSAL"
+      ]
+    },
+    {
       "signal_id": "20260504_144960_C",
       "signal_date": "2026-05-04",
       "origin": "BOOTSTRAP",
@@ -1309,13 +1480,13 @@
         "market": "KOSDAQ",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 4.59,
-        "marcap_uk": 3098.5,
+        "marcap_uk": 3089.1,
         "trading_val_uk": 62.7,
-        "turn_mc_pct": 2.02,
+        "turn_mc_pct": 2.03,
         "turnover_override_used": false,
         "atr14_pct": 4.21,
         "rs_20d_diff": 24.53,
-        "rs_60d_diff": 8.12,
+        "rs_60d_diff": 15.29,
         "vol_ratio_20d": 259.5,
         "upper_wick_ratio": 0.324,
         "flat_bar_pct": 0.0,
@@ -1498,7 +1669,7 @@
         "turnover_override_used": false,
         "atr14_pct": 4.92,
         "rs_20d_diff": 21.17,
-        "rs_60d_diff": -16.07,
+        "rs_60d_diff": -4.37,
         "vol_ratio_20d": 164.4,
         "upper_wick_ratio": 0.333,
         "flat_bar_pct": 0.0,
@@ -1804,7 +1975,7 @@
         "market": "KOSPI",
         "sub_mode": "HTF_PULLBACK",
         "chg_pct": 3.08,
-        "marcap_uk": 6794.1,
+        "marcap_uk": 6780.9,
         "trading_val_uk": 24.5,
         "turn_mc_pct": 0.36,
         "turnover_override_used": false,
@@ -1973,7 +2144,7 @@
         "market": "KOSPI",
         "sub_mode": "CVD_VCP",
         "chg_pct": 3.99,
-        "marcap_uk": 2787.9,
+        "marcap_uk": 2791.3,
         "trading_val_uk": 36.2,
         "turn_mc_pct": 1.3,
         "turnover_override_used": false,
@@ -2161,7 +2332,7 @@
         "market": "KOSPI",
         "sub_mode": "MA60_120_TURN",
         "chg_pct": 4.98,
-        "marcap_uk": 4941.1,
+        "marcap_uk": 4949.5,
         "trading_val_uk": 16.7,
         "turn_mc_pct": 0.34,
         "turnover_override_used": false,
@@ -2484,7 +2655,7 @@
         "market": "KOSPI",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 6.25,
-        "marcap_uk": 2203.2,
+        "marcap_uk": 2204.8,
         "trading_val_uk": 19.6,
         "turn_mc_pct": 0.89,
         "turnover_override_used": false,
@@ -2593,150 +2764,6 @@
         "autopsy_drop_from_sl_pct": -3.38
       },
       "error_tags": [
-        "D1_FAILED_FOLLOWTHROUGH"
-      ]
-    },
-    {
-      "signal_id": "20260828_214450_C",
-      "signal_date": "2026-08-28",
-      "origin": "BOOTSTRAP",
-      "market": "KOSDAQ",
-      "session": "REGULAR",
-      "code": "214450",
-      "name": "파마리서치",
-      "track": "TRACK_C_TURNAROUND",
-      "track_label": "Track C (ATR 정규화 눌림 반등)",
-      "entry_price": 461500,
-      "max_entry_price": 468000,
-      "session_info": {
-        "session": "REGULAR",
-        "captured_time_kst": "14:30 KST",
-        "regular_ref_date": "2026-08-28",
-        "regular_entry_price": 461500,
-        "max_entry_price": 468000,
-        "ext_ref_price": null,
-        "ext_gap_vs_regular_pct": null,
-        "ext_market_code": null,
-        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)"
-      },
-      "rr_geometry": {
-        "invalidation_ref_price": 435500,
-        "risk_pct": 5.63,
-        "nearest_resistance_price": null,
-        "clear_upside_pct": 30.0,
-        "projected_rr": 5.27,
-        "is_blue_sky": true,
-        "max_entry_price": 468000,
-        "structural_tp_levels": [
-          {
-            "level": 1,
-            "label": "TP1",
-            "price": 526000,
-            "pct": 14.0,
-            "r_mult": 2.48
-          },
-          {
-            "level": 2,
-            "label": "TP2",
-            "price": 581000,
-            "pct": 25.9,
-            "r_mult": 4.6
-          },
-          {
-            "level": 3,
-            "label": "TP3",
-            "price": 669000,
-            "pct": 45.0,
-            "r_mult": 7.98
-          }
-        ],
-        "tp_regime_mult": 1.0
-      },
-      "snapshot": {
-        "market": "KOSDAQ",
-        "sub_mode": "ATR_PULLBACK",
-        "chg_pct": 6.71,
-        "marcap_uk": 47948.2,
-        "trading_val_uk": 932.7,
-        "turn_mc_pct": 1.95,
-        "turnover_override_used": false,
-        "atr14_pct": 5.6,
-        "rs_20d_diff": 2.58,
-        "rs_60d_diff": 77.15,
-        "vol_ratio_20d": 97.6,
-        "upper_wick_ratio": 0.154,
-        "flat_bar_pct": 0.0,
-        "weak_elastic_leader": false,
-        "ppo_1d": 5.63,
-        "ppo_1w": 2.6,
-        "weekly_tag": "1W PPO·10MA강세",
-        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(분봉미해당)",
-        "orderflow_state": "NEUTRAL",
-        "orderflow_badge": "⚪중립",
-        "exec_strength": null,
-        "program_net_qty": null,
-        "frgn_intraday_qty": null,
-        "intraday_buy_vol_pct": null,
-        "box_stealth_tags": [],
-        "intraday_vwap_ok": null,
-        "intraday_mss_5m_ok": null,
-        "frgn_today": 8395,
-        "orgn_today": 8396,
-        "frgn_3d": 8407,
-        "orgn_3d": 8407,
-        "obv_trend": "우상향",
-        "market_regime": "NORMAL",
-        "regime_reason": "정상/강세"
-      },
-      "tracking": {
-        "status": "COMPLETED",
-        "days_elapsed": 2,
-        "mfe_pct": 0.0,
-        "mae_pct": -13.33,
-        "max_r_multiple": 0.0,
-        "hit_10pct": false,
-        "hit_20pct": false,
-        "hit_30pct": false,
-        "hit_3r": false,
-        "closes": {
-          "d1": 426000,
-          "d3": null,
-          "d5": null,
-          "d7": null,
-          "d10": null
-        },
-        "pre_mfe_mae_pct": 0.0,
-        "stopped_out": true,
-        "stop_day": 1,
-        "sl_settled": true,
-        "early_completed": true,
-        "daily_path": [
-          [
-            -0.65,
-            0.22,
-            -8.02,
-            -7.69
-          ],
-          [
-            -8.88,
-            -8.34,
-            -13.33,
-            -10.29
-          ]
-        ],
-        "close_type": "STOP_LOSS",
-        "exit_price": 435500,
-        "realized_pct": -5.98,
-        "realized_r": -1.06,
-        "autopsy_done": true,
-        "autopsy_type": "TOXIC_BREAKOUT",
-        "autopsy_rebound_from_entry_pct": -5.63,
-        "autopsy_rebound_from_sl_pct": 0.0,
-        "autopsy_drop_from_sl_pct": -8.15
-      },
-      "error_tags": [
-        "RISK_BREACHED_EARLY",
-        "SUPPLY_REVERSAL",
         "D1_FAILED_FOLLOWTHROUGH"
       ]
     },
@@ -2956,7 +2983,7 @@
         "market": "KOSPI",
         "sub_mode": "HTF_PULLBACK",
         "chg_pct": 2.01,
-        "marcap_uk": 9289.0,
+        "marcap_uk": 9277.5,
         "trading_val_uk": 25.0,
         "turn_mc_pct": 0.27,
         "turnover_override_used": false,
@@ -3129,7 +3156,7 @@
         "market": "KOSPI",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 6.37,
-        "marcap_uk": 16523.0,
+        "marcap_uk": 16478.6,
         "trading_val_uk": 128.1,
         "turn_mc_pct": 0.78,
         "turnover_override_used": false,
@@ -3291,7 +3318,7 @@
         "market": "KOSDAQ",
         "sub_mode": "MA60_120_TURN",
         "chg_pct": 6.04,
-        "marcap_uk": 8633.7,
+        "marcap_uk": 8651.5,
         "trading_val_uk": 58.2,
         "turn_mc_pct": 0.67,
         "turnover_override_used": false,
@@ -3627,9 +3654,9 @@
         "market": "KOSDAQ",
         "sub_mode": "TTM_SQUEEZE",
         "chg_pct": 3.83,
-        "marcap_uk": 2670.8,
+        "marcap_uk": 2676.6,
         "trading_val_uk": 49.8,
-        "turn_mc_pct": 1.87,
+        "turn_mc_pct": 1.86,
         "turnover_override_used": false,
         "atr14_pct": 4.44,
         "rs_20d_diff": 9.03,
@@ -3791,7 +3818,7 @@
         "market": "KOSDAQ",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 4.3,
-        "marcap_uk": 9016.2,
+        "marcap_uk": 9034.8,
         "trading_val_uk": 73.1,
         "turn_mc_pct": 0.81,
         "turnover_override_used": false,
@@ -4106,7 +4133,7 @@
         "market": "KOSDAQ",
         "sub_mode": "MA60_120_TURN",
         "chg_pct": 4.29,
-        "marcap_uk": 8295.8,
+        "marcap_uk": 8301.8,
         "trading_val_uk": 112.9,
         "turn_mc_pct": 1.36,
         "turnover_override_used": false,
@@ -4285,7 +4312,7 @@
         "market": "KOSPI",
         "sub_mode": "MA60_120_TURN",
         "chg_pct": 4.41,
-        "marcap_uk": 3411.1,
+        "marcap_uk": 3421.2,
         "trading_val_uk": 19.7,
         "turn_mc_pct": 0.58,
         "turnover_override_used": false,
@@ -4457,7 +4484,7 @@
         "market": "KOSDAQ",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 1.9,
-        "marcap_uk": 3044.0,
+        "marcap_uk": 3031.9,
         "trading_val_uk": 46.1,
         "turn_mc_pct": 1.52,
         "turnover_override_used": false,
@@ -4547,316 +4574,6 @@
         "FAKEOUT_WICK",
         "D1_FAILED_FOLLOWTHROUGH",
         "INDEX_DRAG"
-      ]
-    },
-    {
-      "signal_id": "20261007_009290_C",
-      "signal_date": "2026-10-07",
-      "origin": "BOOTSTRAP",
-      "market": "KOSPI",
-      "session": "REGULAR",
-      "code": "009290",
-      "name": "광동제약",
-      "track": "TRACK_C_TURNAROUND",
-      "track_label": "Track C (바닥권 수급 매집 전환)",
-      "entry_price": 7000,
-      "max_entry_price": 7210,
-      "session_info": {
-        "session": "REGULAR",
-        "captured_time_kst": "14:30 KST",
-        "regular_ref_date": "2026-10-07",
-        "regular_entry_price": 7000,
-        "max_entry_price": 7210,
-        "ext_ref_price": null,
-        "ext_gap_vs_regular_pct": null,
-        "ext_market_code": null,
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)"
-      },
-      "rr_geometry": {
-        "invalidation_ref_price": 6730,
-        "risk_pct": 3.86,
-        "nearest_resistance_price": 9020,
-        "clear_upside_pct": 28.86,
-        "projected_rr": 7.39,
-        "is_blue_sky": false,
-        "max_entry_price": 7210,
-        "structural_tp_levels": [
-          {
-            "level": 1,
-            "label": "TP1",
-            "price": 7490,
-            "pct": 7.0,
-            "r_mult": 1.81
-          },
-          {
-            "level": 2,
-            "label": "TP2",
-            "price": 8040,
-            "pct": 14.9,
-            "r_mult": 3.85
-          },
-          {
-            "level": 3,
-            "label": "TP3",
-            "price": 8660,
-            "pct": 23.7,
-            "r_mult": 6.15
-          }
-        ],
-        "tp_regime_mult": 0.78
-      },
-      "snapshot": {
-        "market": "KOSPI",
-        "sub_mode": "MA60_120_TURN",
-        "chg_pct": 1.89,
-        "marcap_uk": 3475.6,
-        "trading_val_uk": 20.1,
-        "turn_mc_pct": 0.58,
-        "turnover_override_used": false,
-        "atr14_pct": 3.81,
-        "rs_20d_diff": 8.67,
-        "rs_60d_diff": 21.81,
-        "vol_ratio_20d": 232.7,
-        "upper_wick_ratio": 0.136,
-        "flat_bar_pct": 0.0,
-        "weak_elastic_leader": true,
-        "ppo_1d": 1.89,
-        "ppo_1w": -5.31,
-        "weekly_tag": "1W 10MA지지",
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)",
-        "orderflow_state": "NEUTRAL",
-        "orderflow_badge": "⚪중립",
-        "exec_strength": null,
-        "program_net_qty": null,
-        "frgn_intraday_qty": null,
-        "intraday_buy_vol_pct": null,
-        "box_stealth_tags": [],
-        "intraday_vwap_ok": null,
-        "intraday_mss_5m_ok": null,
-        "frgn_today": 12552,
-        "orgn_today": 12552,
-        "frgn_3d": 23068,
-        "orgn_3d": 23069,
-        "obv_trend": "우상향",
-        "market_regime": "WEAK",
-        "regime_reason": "KOSPI 20일선 하회(6,803.90 < 6,900.51)"
-      },
-      "tracking": {
-        "status": "COMPLETED",
-        "days_elapsed": 4,
-        "mfe_pct": 0.0,
-        "mae_pct": -7.0,
-        "max_r_multiple": 0.0,
-        "hit_10pct": false,
-        "hit_20pct": false,
-        "hit_30pct": false,
-        "hit_3r": false,
-        "closes": {
-          "d1": 6840,
-          "d3": 6700,
-          "d5": null,
-          "d7": null,
-          "d10": null
-        },
-        "pre_mfe_mae_pct": 0.0,
-        "stopped_out": true,
-        "stop_day": 1,
-        "sl_settled": true,
-        "early_completed": true,
-        "daily_path": [
-          [
-            -1.43,
-            0.0,
-            -4.14,
-            -2.29
-          ],
-          [
-            -2.29,
-            -0.43,
-            -4.29,
-            -2.71
-          ],
-          [
-            -4.0,
-            -3.43,
-            -7.0,
-            -4.29
-          ],
-          [
-            -5.14,
-            -3.29,
-            -6.29,
-            -5.29
-          ]
-        ],
-        "close_type": "STOP_LOSS",
-        "exit_price": 6730,
-        "realized_pct": -4.21,
-        "realized_r": -1.09,
-        "autopsy_done": true,
-        "autopsy_type": "NEUTRAL_CHOP",
-        "autopsy_rebound_from_entry_pct": -0.43,
-        "autopsy_rebound_from_sl_pct": 3.57,
-        "autopsy_drop_from_sl_pct": -3.27
-      },
-      "error_tags": [
-        "RISK_BREACHED_EARLY",
-        "D1_FAILED_FOLLOWTHROUGH",
-        "INDEX_DRAG"
-      ]
-    },
-    {
-      "signal_id": "20261012_171090_C",
-      "signal_date": "2026-10-12",
-      "origin": "BOOTSTRAP",
-      "market": "KOSDAQ",
-      "session": "REGULAR",
-      "code": "171090",
-      "name": "선익시스템",
-      "track": "TRACK_C_TURNAROUND",
-      "track_label": "Track C (바닥권 수급 매집 전환)",
-      "entry_price": 77500,
-      "max_entry_price": 79100,
-      "session_info": {
-        "session": "REGULAR",
-        "captured_time_kst": "14:30 KST",
-        "regular_ref_date": "2026-10-12",
-        "regular_entry_price": 77500,
-        "max_entry_price": 79100,
-        "ext_ref_price": null,
-        "ext_gap_vs_regular_pct": null,
-        "ext_market_code": null,
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)"
-      },
-      "rr_geometry": {
-        "invalidation_ref_price": 73600,
-        "risk_pct": 5.03,
-        "nearest_resistance_price": 104600,
-        "clear_upside_pct": 34.97,
-        "projected_rr": 6.88,
-        "is_blue_sky": false,
-        "max_entry_price": 79100,
-        "structural_tp_levels": [
-          {
-            "level": 1,
-            "label": "TP1",
-            "price": 85100,
-            "pct": 9.8,
-            "r_mult": 1.95
-          },
-          {
-            "level": 2,
-            "label": "TP2",
-            "price": 92600,
-            "pct": 19.5,
-            "r_mult": 3.87
-          },
-          {
-            "level": 3,
-            "label": "TP3",
-            "price": 101900,
-            "pct": 31.5,
-            "r_mult": 6.26
-          }
-        ],
-        "tp_regime_mult": 0.78
-      },
-      "snapshot": {
-        "market": "KOSDAQ",
-        "sub_mode": "MA60_120_TURN",
-        "chg_pct": 3.75,
-        "marcap_uk": 7848.9,
-        "trading_val_uk": 86.4,
-        "turn_mc_pct": 1.1,
-        "turnover_override_used": false,
-        "atr14_pct": 4.97,
-        "rs_20d_diff": 10.73,
-        "rs_60d_diff": 40.02,
-        "vol_ratio_20d": 252.5,
-        "upper_wick_ratio": 0.229,
-        "flat_bar_pct": 0.0,
-        "weak_elastic_leader": true,
-        "ppo_1d": 3.07,
-        "ppo_1w": -6.83,
-        "weekly_tag": "1W 10MA지지",
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)",
-        "orderflow_state": "NEUTRAL",
-        "orderflow_badge": "⚪중립",
-        "exec_strength": null,
-        "program_net_qty": null,
-        "frgn_intraday_qty": null,
-        "intraday_buy_vol_pct": null,
-        "box_stealth_tags": [],
-        "intraday_vwap_ok": null,
-        "intraday_mss_5m_ok": null,
-        "frgn_today": 3632,
-        "orgn_today": 3633,
-        "frgn_3d": 1798,
-        "orgn_3d": 1799,
-        "obv_trend": "우상향",
-        "market_regime": "WEAK",
-        "regime_reason": "KOSDAQ 20일선 하회(849.19 < 849.36) / KOSDAQ 급락(-4.83%)"
-      },
-      "tracking": {
-        "status": "COMPLETED",
-        "days_elapsed": 4,
-        "mfe_pct": 0.0,
-        "mae_pct": -6.84,
-        "max_r_multiple": 0.0,
-        "hit_10pct": false,
-        "hit_20pct": false,
-        "hit_30pct": false,
-        "hit_3r": false,
-        "closes": {
-          "d1": 79900,
-          "d3": 72500,
-          "d5": null,
-          "d7": null,
-          "d10": null
-        },
-        "pre_mfe_mae_pct": 0.0,
-        "stopped_out": true,
-        "stop_day": 1,
-        "sl_settled": true,
-        "early_completed": true,
-        "daily_path": [
-          [
-            -3.1,
-            3.35,
-            -5.81,
-            3.1
-          ],
-          [
-            3.87,
-            5.55,
-            -2.19,
-            2.97
-          ],
-          [
-            -1.16,
-            0.52,
-            -6.84,
-            -6.45
-          ],
-          [
-            -2.97,
-            10.71,
-            -5.68,
-            6.58
-          ]
-        ],
-        "close_type": "STOP_LOSS",
-        "exit_price": 73600,
-        "realized_pct": -5.38,
-        "realized_r": -1.07,
-        "autopsy_done": true,
-        "autopsy_type": "EARLY_ENTRY",
-        "autopsy_rebound_from_entry_pct": 10.71,
-        "autopsy_rebound_from_sl_pct": 16.58,
-        "autopsy_drop_from_sl_pct": -1.9
-      },
-      "error_tags": [
-        "RISK_BREACHED_EARLY"
       ]
     },
     {
@@ -5111,7 +4828,7 @@
         "market": "KOSPI",
         "sub_mode": "MA60_120_TURN",
         "chg_pct": 4.33,
-        "marcap_uk": 7011.0,
+        "marcap_uk": 7003.6,
         "trading_val_uk": 93.0,
         "turn_mc_pct": 1.33,
         "turnover_override_used": false,
@@ -5268,7 +4985,7 @@
         "market": "KOSPI",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 3.69,
-        "marcap_uk": 2699.4,
+        "marcap_uk": 2700.8,
         "trading_val_uk": 22.1,
         "turn_mc_pct": 0.82,
         "turnover_override_used": false,
@@ -5425,7 +5142,7 @@
         "market": "KOSPI",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 5.88,
-        "marcap_uk": 3062.7,
+        "marcap_uk": 3055.5,
         "trading_val_uk": 28.5,
         "turn_mc_pct": 0.93,
         "turnover_override_used": false,
@@ -5518,151 +5235,6 @@
       "error_tags": [
         "D1_FAILED_FOLLOWTHROUGH",
         "INDEX_DRAG"
-      ]
-    },
-    {
-      "signal_id": "20261022_078520_D",
-      "signal_date": "2026-10-22",
-      "origin": "BOOTSTRAP",
-      "market": "KOSPI",
-      "session": "REGULAR",
-      "code": "078520",
-      "name": "에이블씨엔씨",
-      "track": "TRACK_D_DYNAMIC_DNA",
-      "track_label": "Track D (UPPER_SHADOW_ABSORB · 자동DNA)",
-      "entry_price": 12500,
-      "max_entry_price": 12550,
-      "session_info": {
-        "session": "REGULAR",
-        "captured_time_kst": "14:30 KST",
-        "regular_ref_date": "2026-10-22",
-        "regular_entry_price": 12500,
-        "max_entry_price": 12550,
-        "ext_ref_price": null,
-        "ext_gap_vs_regular_pct": null,
-        "ext_market_code": null,
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)"
-      },
-      "rr_geometry": {
-        "invalidation_ref_price": 11800,
-        "risk_pct": 5.6,
-        "nearest_resistance_price": 14940,
-        "clear_upside_pct": 19.52,
-        "projected_rr": 3.42,
-        "is_blue_sky": false,
-        "max_entry_price": 12550,
-        "structural_tp_levels": [
-          {
-            "level": 1,
-            "label": "TP1",
-            "price": 13860,
-            "pct": 10.9,
-            "r_mult": 1.94
-          },
-          {
-            "level": 2,
-            "label": "TP2",
-            "price": 14940,
-            "pct": 19.5,
-            "r_mult": 3.49
-          },
-          {
-            "level": 3,
-            "label": "TP3",
-            "price": 16300,
-            "pct": 30.4,
-            "r_mult": 5.43
-          }
-        ],
-        "tp_regime_mult": 0.78
-      },
-      "snapshot": {
-        "market": "KOSPI",
-        "sub_mode": "DYNAMIC_DNA",
-        "chg_pct": 3.99,
-        "marcap_uk": 3127.8,
-        "trading_val_uk": 25.2,
-        "turn_mc_pct": 0.8,
-        "turnover_override_used": false,
-        "atr14_pct": 5.57,
-        "rs_20d_diff": 36.01,
-        "rs_60d_diff": 43.62,
-        "vol_ratio_20d": 218.3,
-        "upper_wick_ratio": 0.384,
-        "flat_bar_pct": 0.0,
-        "weak_elastic_leader": true,
-        "ppo_1d": 2.53,
-        "ppo_1w": -0.04,
-        "weekly_tag": "1W 10MA지지",
-        "mtf_status": "1W 10MA지지 | 1W·1D검증(분봉미해당)",
-        "orderflow_state": "NEUTRAL",
-        "orderflow_badge": "⚪중립",
-        "exec_strength": null,
-        "program_net_qty": null,
-        "frgn_intraday_qty": null,
-        "intraday_buy_vol_pct": null,
-        "box_stealth_tags": [],
-        "intraday_vwap_ok": null,
-        "intraday_mss_5m_ok": null,
-        "frgn_today": 2804,
-        "orgn_today": 2805,
-        "frgn_3d": 15090,
-        "orgn_3d": 15090,
-        "obv_trend": "우상향",
-        "market_regime": "WEAK",
-        "regime_reason": "KOSPI 20일선 하회(5,533.77 < 6,414.61) / KOSPI 급락(-3.52%)"
-      },
-      "tracking": {
-        "status": "COMPLETED",
-        "days_elapsed": 2,
-        "mfe_pct": 0.0,
-        "mae_pct": -22.48,
-        "max_r_multiple": 0.0,
-        "hit_10pct": false,
-        "hit_20pct": false,
-        "hit_30pct": false,
-        "hit_3r": false,
-        "closes": {
-          "d1": 11410,
-          "d3": null,
-          "d5": null,
-          "d7": null,
-          "d10": null
-        },
-        "pre_mfe_mae_pct": 0.0,
-        "stopped_out": true,
-        "stop_day": 1,
-        "sl_settled": true,
-        "early_completed": true,
-        "daily_path": [
-          [
-            -1.04,
-            -0.08,
-            -9.36,
-            -8.72
-          ],
-          [
-            -8.8,
-            -8.8,
-            -22.48,
-            -21.28
-          ]
-        ],
-        "close_type": "STOP_LOSS",
-        "exit_price": 11800,
-        "realized_pct": -5.95,
-        "realized_r": -1.06,
-        "autopsy_done": true,
-        "autopsy_type": "TOXIC_BREAKOUT",
-        "autopsy_rebound_from_entry_pct": -5.6,
-        "autopsy_rebound_from_sl_pct": 0.0,
-        "autopsy_drop_from_sl_pct": -17.88
-      },
-      "error_tags": [
-        "RISK_BREACHED_EARLY",
-        "SUPPLY_REVERSAL",
-        "FAKEOUT_WICK",
-        "D1_FAILED_FOLLOWTHROUGH"
       ]
     },
     {
@@ -6068,7 +5640,7 @@
         "market": "KOSPI",
         "sub_mode": "DYNAMIC_DNA",
         "chg_pct": 4.57,
-        "marcap_uk": 16607.8,
+        "marcap_uk": 16575.7,
         "trading_val_uk": 55.2,
         "turn_mc_pct": 0.33,
         "turnover_override_used": false,
@@ -6243,9 +5815,9 @@
         "market": "KOSPI",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 2.38,
-        "marcap_uk": 10290.0,
+        "marcap_uk": 10261.1,
         "trading_val_uk": 19.0,
-        "turn_mc_pct": 0.18,
+        "turn_mc_pct": 0.19,
         "turnover_override_used": false,
         "atr14_pct": 2.86,
         "rs_20d_diff": 26.57,
@@ -6399,7 +5971,7 @@
         "market": "KOSPI",
         "sub_mode": "ATR_PULLBACK",
         "chg_pct": 3.49,
-        "marcap_uk": 120224.0,
+        "marcap_uk": 120629.5,
         "trading_val_uk": 991.1,
         "turn_mc_pct": 0.82,
         "turnover_override_used": false,
