@@ -50,8 +50,17 @@ def _calc_tp1_price(signal: dict[str, Any]) -> int:
     return max(entry_p + 1, tp1_by_pct)
 
 
-def _calc_trailing_callback_pct(signal: dict[str, Any]) -> float:
+def _calc_trailing_callback_pct(
+    signal: dict[str, Any],
+    learning_profile: dict[str, Any] | None = None,
+) -> float:
     base_cb = float(getattr(settings, "trailing_100_callback_pct", 10.0))
+    p4 = (learning_profile or {}).get("phase4_policy") or {}
+    if p4.get("phase4_active") and p4.get("optimal_trailing_callback_pct") is not None:
+        try:
+            base_cb = float(p4["optimal_trailing_callback_pct"])
+        except (TypeError, ValueError):
+            pass
     lo_cb = float(getattr(settings, "trailing_100_min_callback_pct", 8.0))
     hi_cb = float(getattr(settings, "trailing_100_max_callback_pct", 12.0))
     atr_pct = float((signal.get("snapshot") or {}).get("atr14_pct") or 0.0)
@@ -108,6 +117,7 @@ def evaluate_active_position(
     df_1m: pd.DataFrame | None = None,
     supply: dict[str, Any] | None = None,
     now_kst: datetime | None = None,
+    learning_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """단일 ACTIVE 스윙 포지션에 대해 100% 전량 트레일링 스탑 · 1R 손절 · 고수익 매도압력을 판정한다.
 
@@ -131,7 +141,7 @@ def evaluate_active_position(
         return {"changed": False, "signal": signal, "events": []}
 
     tp1_p = _calc_tp1_price(signal)
-    callback_pct = _calc_trailing_callback_pct(signal)
+    callback_pct = _calc_trailing_callback_pct(signal, learning_profile=learning_profile)
     trail_mult = 1.0 - (callback_pct / 100.0)
 
     was_armed = bool(tr.get("trailing_armed") or tr.get("tp1_alerted"))
@@ -177,6 +187,34 @@ def evaluate_active_position(
     closed = False
     close_type = ""
     exit_price = 0.0
+
+    # 전일 이전에 이미 TP1을 돌파해 놓은 보유 종목은 당일 시가가 TP1 아래여도 즉시 100% 트레일링 무장
+    if (
+        (not armed)
+        and bool(getattr(settings, "enable_trailing_100", True))
+        and tp1_p > entry_p
+        and conf_high >= tp1_p
+    ):
+        armed = True
+        raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
+        mfe_prev = ((conf_high - entry_p) / entry_p) * 100.0
+        if mfe_prev >= (callback_pct + 1.5):
+            raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
+        trail_stop = max(trail_stop, init_stop_p, raw_ts)
+        if not tr.get("tp1_alerted"):
+            ref_px = live_price if live_price > 0 else bars[0][0]
+            events.append(
+                {
+                    "event_type": "TP1_TRAILING_ARMED",
+                    "price": int(round(ref_px)),
+                    "tp1_price": int(tp1_p),
+                    "trail_high": int(round(conf_high)),
+                    "trail_stop": int(round(trail_stop)),
+                    "callback_pct": callback_pct,
+                    "mfe_pct": round(mfe_prev, 2),
+                }
+            )
+            tr["tp1_alerted"] = True
 
     # 당일 시초 갭하락이 이미 초기 손절선 이하인 경우 보수적 선행 판정 (신규 당일 포착 제외)
     if (not armed) and sig_date != today_str and live_open > 0 and live_open <= init_stop_p:
@@ -255,9 +293,11 @@ def evaluate_active_position(
 
     if closed:
         realized_pct = round(((exit_price - entry_p) / entry_p) * 100.0 - _KRX_FRICTION_PCT, 2)
+        realized_r = round(realized_pct / risk_pct, 2) if risk_pct > 0 else 0.0
         tr["close_type"] = close_type
         tr["exit_price"] = int(exit_price)
         tr["realized_pct"] = realized_pct
+        tr["realized_r"] = realized_r
         tr["closed_at_kst"] = eff_now.strftime("%Y-%m-%d %H:%M KST")
         if close_type == "STOP_LOSS":
             tr["stopped_out"] = True
@@ -354,6 +394,7 @@ def track_active_positions(
     if not active:
         return {"checked": 0, "updated": 0, "events_sent": 0, "events": []}
 
+    learning_profile = store.load_learning_profile()
     target_hhmmss = eff_now.strftime("%H%M%S") if session_type == "REGULAR" else "153000"
     updated_cnt = 0
     events_sent = 0
@@ -387,6 +428,7 @@ def track_active_positions(
                 df_1m=df_1m,
                 supply=supply,
                 now_kst=eff_now,
+                learning_profile=learning_profile,
             )
             if ev_res["changed"]:
                 updated_cnt += 1

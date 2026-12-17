@@ -3256,3 +3256,332 @@ def test_bybit_grade_7_upgrades_trailing_autopsy_orderflow_and_tier2(tmp_path) -
     assert ccnl_calls[0][0].endswith("/inquire-ccnl")
     kis_hist = KISProvider(as_of_date="2025-01-02")
     assert kis_hist.get_execution_strength("005930") is None
+
+
+def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
+    """1월 1일 완성형 정밀 자동학습 6대 축(트레일링 전일무장·실현경로·Track D 발사R:R·대조DNA·마이크로가드·무누수 워크포워드) 통합 검증."""
+    import json
+    from engines.auto_learner import check_learned_guards, compute_expectancy_metrics, run_auto_learning
+    from engines.error_log import simulate_daily_trade_outcome, simulate_from_daily_path
+    from engines.position_tracker import evaluate_active_position
+    from engines.top20_analyzer import _extract_daily_launchpad_dna, _extract_standard_features
+    from engines.walkforward_calibrator import run_walkforward_calibration
+    from notify.telegram_bot import (
+        format_top20_analysis_message,
+        format_walkforward_calibration_message,
+        format_weekly_report_message,
+    )
+    from providers.naver_fallback import build_supply_window_from_history, parse_naver_frgn_html
+    from strategies.track_d_learned import evaluate_track_d
+
+    # 1. 전일 이미 TP1을 돌파한 보유 포지션(헥토이노베이션/포스코DX 케이스)은 당일 시가가 TP1 아래여도 즉시 100% 트레일링 무장
+    prev_tp1_sig = {
+        "signal_id": "20261207_214180_D",
+        "signal_date": "2026-12-07",
+        "origin": "LIVE",
+        "market": "KOSDAQ",
+        "code": "214180",
+        "name": "전일TP1돌파주",
+        "track": "TRACK_D_DYNAMIC_DNA",
+        "entry_price": 16_200,
+        "rr_geometry": {"invalidation_ref_price": 15_210, "risk_pct": 6.11},
+        "snapshot": {"market": "KOSDAQ", "atr14_pct": 4.27, "market_regime": "NORMAL"},
+        "tracking": {
+            "status": "ACTIVE",
+            "mfe_pct": 16.98,
+            "mae_pct": -5.0,
+            "max_r_multiple": 2.78,
+            "trailing_armed": False,
+            "trail_confirmed_high": 18_951,
+            "trail_stop_price": 15_210,
+        },
+        "error_tags": [],
+    }
+    bars_hold = [
+        {"time": f"09{m:02d}00", "open": 17_400, "high": 17_550, "low": 17_300, "close": 17_450, "volume": 1000}
+        for m in range(5)
+    ]
+    res_arm = evaluate_active_position(
+        signal=prev_tp1_sig,
+        safety={"price": 17_450, "open": 17_400, "high": 17_550, "low": 17_300},
+        df_1m=pd.DataFrame(bars_hold),
+        now_kst=datetime(2026, 12, 17, 15, 35, tzinfo=KST),
+    )
+    assert res_arm["changed"] is True
+    assert res_arm["signal"]["tracking"]["trailing_armed"] is True
+    assert res_arm["signal"]["tracking"]["trail_stop_price"] >= 17_050  # 18,951 * 0.90 = 17,055 -> 17,050
+    assert any(e["event_type"] == "TP1_TRAILING_ARMED" for e in res_arm["events"])
+    assert res_arm["signal"]["tracking"]["status"] == "ACTIVE"
+
+    # 2. 일봉 경로 실현손익 시뮬레이터 + daily_path 오프라인 재시뮬 정합성
+    sim_df = pd.DataFrame(
+        [
+            {"open": 10_100, "high": 11_400, "low": 10_050, "close": 11_300},  # D+1 TP1(11,000) 돌파 -> arm(stop=10,260)
+            {"open": 11_350, "high": 12_600, "low": 11_200, "close": 12_400},  # D+2 고점 갱신 -> stop=11,340
+            {"open": 12_200, "high": 12_250, "low": 11_200, "close": 11_300},  # D+3 stop(11,340) 이탈 청산
+        ]
+    )
+    sim_res = simulate_daily_trade_outcome(sim_df, entry_p=10_000, stop_p=9_500, tp1_p=11_000, callback_pct=10.0, risk_pct=5.0)
+    assert sim_res["close_type"] == "TRAILING_100_PROFIT"
+    assert sim_res["realized_pct"] > 12.0 and sim_res["realized_r"] > 2.4
+
+    rel_path = [
+        [1.0, 14.0, 0.5, 13.0],
+        [13.5, 26.0, 12.0, 24.0],
+        [22.0, 22.5, 12.0, 13.0],
+    ]
+    sim_rel = simulate_from_daily_path(rel_path, risk_pct=5.0, tp1_pct=10.0, callback_pct=10.0)
+    assert sim_rel["close_type"] == "TRAILING_100_PROFIT"
+    assert sim_rel["realized_pct"] > 12.0
+
+    # 3. Track D 발사일 R:R 기하학 복구 (D-1 저점 리스크가 과다해도 GAP_BREAKAWAY 발사일 타점이 유효하면 rr_viable_1to3=True) + DNA RS/시총 추출
+    dates_g = _trading_dates(80, end="2026-12-16")
+    gap_rows = []
+    for i, d in enumerate(dates_g):
+        if i < len(dates_g) - 4:
+            c = 10_000.0 + i * 25.0
+            gap_rows.append({"date": d, "open": c * 0.995, "high": c * 1.01, "low": c * 0.99, "close": c, "volume": 80_000.0, "amount": c * 80_000.0})
+        elif i < len(dates_g) - 1:
+            # D-3에 깊은 흔들기 저점(-10%)으로 D-1 기준 5일 저점 손절폭이 6% 초과하도록 유도
+            c = 11_800.0
+            lo_val = 10_500.0 if i == len(dates_g) - 3 else 11_650.0
+            gap_rows.append({"date": d, "open": 11_750.0, "high": 11_900.0, "low": lo_val, "close": c, "volume": 60_000.0, "amount": c * 60_000.0})
+        else:
+            # 당일 +4% 갭상승 + 양봉 + 3배 거래량(블루스카이 신고가)
+            gap_rows.append({"date": d, "open": 12_280.0, "high": 12_750.0, "low": 12_220.0, "close": 12_700.0, "volume": 280_000.0, "amount": 12_700.0 * 280_000.0})
+    df_gap_launch = pd.DataFrame(gap_rows)
+    tags_g, rr_meta_g = _extract_standard_features(
+        code="123450",
+        df_full=df_gap_launch,
+        supply_d1={"orgn_series": [100, 100, 100, 100, 100]},
+        sector_sync_codes=set(),
+    )
+    assert "GAP_BREAKAWAY" in tags_g
+    assert rr_meta_g["rr_viable_1to3"] is True
+    dna_g = _extract_daily_launchpad_dna(
+        df_gap_launch,
+        is_hit=False,
+        index_df=_make_index_df(dates_g, weak=False),
+        marcap_krw=250_000_000_000,
+    )
+    assert dna_g is not None
+    assert dna_g["marcap_uk"] == 2500.0
+    assert "rs_20d" in dna_g and dna_g["launch_chg_pct"] >= 4.5
+
+    # 4. 대조(Contrastive) DNA 학습 + 멀티차원 마이크로가드(자동만료/반-데드락) + 공개저장소 델타 보안 검증
+    store_adv = StorageRepo(data_dir=tmp_path / "adv_learn")
+    # TOP 20 패턴 8개 적재(동적 DNA 활성화용)
+    store_adv.append_pattern_entries(
+        [
+            {
+                "date": f"2026-12-{k + 1:02d}",
+                "code": f"6100{k:02d}",
+                "name": f"급등주{k}",
+                "chg_pct": 14.0,
+                "tags": ["GAP_BREAKAWAY"],
+                "rr_viable_1to3": True,
+                "pre_entry_rr": 4.2,
+                "dna": {
+                    "launch_date": f"2026-12-{k + 1:02d}",
+                    "missed": True,
+                    "launch_vol_x": 2.2,
+                    "launch_chg_pct": 9.5,
+                    "pre_bb_width": 12.0,
+                    "pre_dry": 0.65,
+                    "pre_rsi": 52.0,
+                    "dist_ma20": 3.0,
+                    "rs_20d": 22.0,
+                },
+            }
+            for k in range(8)
+        ]
+    )
+    # Track D 완료 표본: 코스닥 중형/고RS 승자 5건 vs 코스피 초대형/저RS/과열거래량 패자 9건
+    for i in range(5):
+        store_adv.upsert_signal(
+            {
+                "signal_id": f"20261205_{620000 + i}_D",
+                "signal_date": "2026-12-05",
+                "origin": "LIVE",
+                "market": "KOSDAQ",
+                "code": f"{620000 + i}",
+                "name": f"D승자{i}",
+                "track": "TRACK_D_DYNAMIC_DNA",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 5.0},
+                "snapshot": {
+                    "market": "KOSDAQ",
+                    "sub_mode": "DYNAMIC_DNA",
+                    "chg_pct": 8.2,
+                    "marcap_uk": 2200.0,
+                    "rs_20d_diff": 20.5,
+                    "vol_ratio_20d": 240.0,
+                    "upper_wick_ratio": 0.10,
+                    "market_regime": "NORMAL",
+                },
+                "tracking": {
+                    "status": "COMPLETED",
+                    "early_completed": True,
+                    "mfe_pct": 24.0,
+                    "mae_pct": -1.5,
+                    "pre_mfe_mae_pct": -1.5,
+                    "max_r_multiple": 4.8,
+                    "hit_10pct": True,
+                    "hit_3r": True,
+                    "realized_pct": 16.5,
+                    "realized_r": 3.3,
+                },
+                "error_tags": [],
+            }
+        )
+    for j in range(9):
+        store_adv.upsert_signal(
+            {
+                "signal_id": f"20261210_{630000 + j}_D",
+                "signal_date": "2026-12-10",
+                "origin": "LIVE",
+                "market": "KOSPI",
+                "code": f"{630000 + j}",
+                "name": f"D패자{j}",
+                "track": "TRACK_D_DYNAMIC_DNA",
+                "entry_price": 50_000,
+                "rr_geometry": {"invalidation_ref_price": 47_500, "risk_pct": 5.0, "projected_rr": 3.2},
+                "snapshot": {
+                    "market": "KOSPI",
+                    "sub_mode": "DYNAMIC_DNA",
+                    "chg_pct": 3.8,
+                    "marcap_uk": 45000.0,
+                    "rs_20d_diff": 2.0,
+                    "vol_ratio_20d": 540.0,
+                    "upper_wick_ratio": 0.20,
+                    "market_regime": "NORMAL",
+                },
+                "tracking": {
+                    "status": "COMPLETED",
+                    "early_completed": True,
+                    "stopped_out": True,
+                    "autopsy_type": "TOXIC_BREAKOUT",
+                    "mfe_pct": 0.5,
+                    "mae_pct": -8.0,
+                    "max_r_multiple": 0.1,
+                    "hit_10pct": False,
+                    "hit_3r": False,
+                    "realized_pct": -5.35,
+                    "realized_r": -1.07,
+                },
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    adv_res = run_auto_learning(storage=store_adv, as_of_date="2026-12-16")
+    dna_learned = adv_res["dynamic_dna_formula"]
+    assert dna_learned["enabled"] is True
+    assert float(dna_learned["rs_20d_min_delta"]) >= 1.0
+    assert float(dna_learned["chg_min_delta"]) >= 0.5
+    assert dna_learned["launch_vol_max"] is not None and 3.5 <= float(dna_learned["launch_vol_max"]) <= 6.0
+
+    # 디스크에 비밀 절대값 미노출 확인
+    raw_adv_disk = json.loads(store_adv.learning_path.read_text(encoding="utf-8"))
+    assert "track_d_dna_min_rs_20d" not in raw_adv_disk["dynamic_dna_formula"]
+    assert "max_upper_wick_ratio" not in raw_adv_disk["adaptive_params"]
+
+    # 학습 마이크로가드: TRACK_D의 KOSPI/MEGA/RS_LOW 슬라이스는 차단하되 KOSDAQ 승자 슬라이스는 통과(반-데드락)
+    guards = adv_res["learned_guards"]
+    assert "MARCAP|TRACK_D|MEGA(3조+)" in guards and guards["MARCAP|TRACK_D|MEGA(3조+)"]["blocked"] is True
+    blk_bad, _ = check_learned_guards(guards, "TRACK_D_DYNAMIC_DNA", "DYNAMIC_DNA", "KOSPI", 45000.0, 2.0, "2026-12-17")
+    blk_good, _ = check_learned_guards(guards, "TRACK_D_DYNAMIC_DNA", "DYNAMIC_DNA", "KOSDAQ", 2200.0, 20.5, "2026-12-17")
+    blk_expired, _ = check_learned_guards(guards, "TRACK_D_DYNAMIC_DNA", "DYNAMIC_DNA", "KOSPI", 45000.0, 2.0, "2027-02-01")
+    assert blk_bad is True and blk_good is False and blk_expired is False
+
+    # 대조 DNA 거래량 블로오프 상한(launch_vol_max) 실전 적용 확인
+    dates_dna = _trading_dates(160, end="2026-12-16")
+    df_blow = _make_track_a_vcp_df(dates_dna).copy()
+    pc = float(df_blow.iloc[-2]["close"])
+    df_blow.loc[len(df_blow) - 1, ["open", "high", "low", "close", "volume"]] = [
+        pc * 1.005, pc * 1.08, pc * 1.00, pc * 1.075, 900_000.0,  # ~9x 블로오프 거래량
+    ]
+    sup_ok = {"frgn_today": 10_000, "orgn_today": 10_000, "frgn_3d": 20_000, "orgn_3d": 20_000, "total_5d": 50_000, "pos_days_5d": 4}
+    assert evaluate_track_d(compute_indicators(df_blow), sup_ok, dna_formula=dna_learned, rs_20d=25.0, marcap_krw=200_000_000_000)["passed"] is False
+
+    # 기대값 및 완성도 스코어카드 산출 확인
+    assert adv_res["expectancy_metrics"]["effective"]["count"] == 14
+    assert 0 <= adv_res["readiness_scorecard"]["score"] <= 100
+
+    # 5. 네이버 과거 일별 수급 HTML 파싱 + 무누수 슬라이싱 검증
+    frgn_html = """
+    <table class="type2">
+      <tr><th>날짜</th><th>종가</th><th>전일비</th><th>등락률</th><th>거래량</th><th>기관</th><th colspan="3">외국인</th></tr>
+      <tr><th>순매매량</th><th>순매매량</th><th>보유주수</th><th>보유율</th></tr>
+      <tr><td>2026.12.16</td><td>10,500</td><td>200</td><td>+1.9%</td><td>100,000</td><td>+5,000</td><td>+12,000</td><td>100</td><td>1.0%</td></tr>
+      <tr><td>2026.12.15</td><td>10,300</td><td>100</td><td>+1.0%</td><td>90,000</td><td>-1,000</td><td>+3,000</td><td>88</td><td>0.9%</td></tr>
+      <tr><td>2026.12.14</td><td>10,200</td><td>50</td><td>+0.5%</td><td>80,000</td><td>+2,000</td><td>+1,000</td><td>85</td><td>0.8%</td></tr>
+    </table>
+    """
+    hist_sup = parse_naver_frgn_html(frgn_html)
+    assert hist_sup["2026-12-16"] == (12000, 5000)
+    # 12/15 기준 슬라이스 시 미래(12/16) 수급은 절대 포함되지 않음(Zero-Lookahead)
+    win_15 = build_supply_window_from_history(hist_sup, end_date="2026-12-15", days=5)
+    assert win_15 is not None
+    assert win_15["frgn_today"] == 3000 and win_15["orgn_today"] == -1000
+    assert win_15["frgn_3d"] == 4000 and win_15["supply_source"] == "real_naver"
+
+    # 6. 무누수 Purged Train/OOS 워크포워드 보정 + LIVE 시그널 100% 보존 + 리포트 포맷 검증
+    dates_wf = _trading_dates(210, end="2026-12-16")
+    df_wf_a = _make_track_a_vcp_df(dates_wf)
+    wf_store = StorageRepo(data_dir=tmp_path / "wf_prod")
+    # 기존 LIVE 시그널 1건 선삽입 -> 워크포워드 실행 후에도 100% 보존 확인
+    wf_store.upsert_signal(
+        {
+            "signal_id": "20261215_999999_A",
+            "signal_date": "2026-12-15",
+            "origin": "LIVE",
+            "market": "KOSPI",
+            "code": "999999",
+            "name": "보존대상실전주",
+            "track": "TRACK_A_VCP",
+            "entry_price": 10_000,
+            "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 4.0},
+            "snapshot": {"market": "KOSPI", "market_regime": "NORMAL"},
+            "tracking": {"status": "ACTIVE"},
+            "error_tags": [],
+        }
+    )
+    wf_prov = MockProvider(
+        universe=[
+            {
+                "code": "100010",
+                "name": "워크포워드테스트",
+                "market": "KOSPI",
+                "marcap": 600_000_000_000,
+                "trading_val": float(df_wf_a.iloc[-1]["amount"]),
+                "price": float(df_wf_a.iloc[-1]["close"]),
+                "chg_pct": 4.2,
+            }
+        ],
+        ohlcv_map={"100010": df_wf_a},
+        supply_map={"100010": sup_ok},
+        index_df=_make_index_df(dates_wf, weak=False),
+    )
+    wf_res = run_walkforward_calibration(
+        provider=wf_prov,
+        storage=wf_store,
+        lookback_days=40,
+        max_stocks=10,
+        dry_run=False,
+        fetch_historical_supply=False,
+    )
+    assert wf_res["ok"] is True
+    assert wf_res["days_replayed"] == 40
+    assert wf_res["walkforward_validation"]["run_date"] == dates_wf[-1]
+    assert any(s["signal_id"] == "20261215_999999_A" for s in wf_store.get_signals())
+
+    wf_msg = format_walkforward_calibration_message(wf_res)
+    assert "워크포워드 OOS 정밀 검증 완료" in wf_msg
+    daily_msg = format_top20_analysis_message(
+        {"updated": 1, "completed": 1},
+        {"summary": {"date": "2026-12-16", "top20_count": 20, "hit_count": 2, "hit_rate_pct": 10.0, "hits": [], "misses": []}},
+        learning_result=adv_res,
+    )
+    assert "실전 완성도:" in daily_msg and "실현 성과:" in daily_msg
+    wk_msg = format_weekly_report_message(build_weekly_report(storage=store_adv, as_of_date="2026-12-16"))
+    assert "실현 기대값" in wk_msg and "실전 완성도 스코어" in wk_msg
+

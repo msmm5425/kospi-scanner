@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, sanitize_public_log, settings
+from engines.auto_learner import check_learned_guards
 from indicators.orderflow_shield import evaluate_krx_orderflow_shield
 from indicators.technicals import compute_indicators, evaluate_intraday_confirmation, evaluate_weekly_mtf
 from notify.telegram_bot import TelegramNotifier
@@ -170,6 +171,7 @@ def _build_signal_record(
         },
         "snapshot": {
             "market": mkt_norm,
+            "sub_mode": str((track_res.get("metrics") or {}).get("sub_mode") or "DEFAULT"),
             "chg_pct": gate_res["metrics"]["chg_pct"],
             "marcap_uk": gate_res["metrics"]["marcap_uk"],
             "trading_val_uk": gate_res["metrics"]["trading_val_uk"],
@@ -271,6 +273,7 @@ def run_scan(
     promoted_track_d = learning_profile.get("promoted_track_d_patterns") or []
     dynamic_dna_formula = learning_profile.get("dynamic_dna_formula") or {}
     toxic_patterns = learning_profile.get("toxic_patterns") or {}
+    learned_guards = learning_profile.get("learned_guards") or {}
 
     universe = provider.get_universe()
     markets_in_universe = {str(u.get("market") or "KOSPI").upper() for u in universe} or {"KOSPI"}
@@ -573,6 +576,32 @@ def run_scan(
                         "passed_count": int(cand_track.get("passed_count", 0)),
                         "total_checks": int(cand_track.get("total_checks", 1)),
                         "reasons": [f"베이지안 독성패턴 차단 ({toxic_meta.get('reason') or toxic_key})"],
+                    },
+                }
+                continue
+
+            guard_blocked, guard_reason = check_learned_guards(
+                learned_guards=learned_guards,
+                track=cand_track["track"],
+                sub_mode=str((cand_track.get("metrics") or {}).get("sub_mode") or "DEFAULT"),
+                market=item_market,
+                marcap_uk=float(gate_res["metrics"].get("marcap_uk") or 0.0),
+                rs_20d=float(gate_res["metrics"].get("rs_20d_diff", 0.0)),
+                as_of_date=signal_date,
+            )
+            if guard_blocked:
+                last_reject_resp = last_reject_resp or {
+                    "outcome": "strategy_rejected",
+                    "near_miss": {
+                        "code": code,
+                        "name": name,
+                        "market": item_market,
+                        "price": int(round(entry_price)),
+                        "chg_pct": gate_res["metrics"]["chg_pct"],
+                        "track": cand_track.get("track_label") or cand_track["track"],
+                        "passed_count": int(cand_track.get("passed_count", 0)),
+                        "total_checks": int(cand_track.get("total_checks", 1)),
+                        "reasons": [f"학습 마이크로가드 차단 ({guard_reason})"],
                     },
                 }
                 continue

@@ -73,6 +73,17 @@ def strip_secret_adaptive_params_for_disk(profile: dict[str, Any]) -> dict[str, 
     for secret_k in _SECRET_ABSOLUTE_ADAPTIVE_KEYS:
         ap.pop(secret_k, None)
     out["adaptive_params"] = ap
+    # dynamic_dna_formula에도 비공개 기준 절대값(min_rs_20d / min_chg_pct / max_marcap)이 절대 저장되지 않도록 방어
+    dna = out.get("dynamic_dna_formula")
+    if isinstance(dna, dict):
+        for forbidden_dna_k in (
+            "track_d_dna_min_rs_20d",
+            "track_d_dna_min_chg_pct",
+            "track_d_dna_max_marcap_krw",
+            "min_rs_20d_abs",
+            "min_chg_pct_abs",
+        ):
+            dna.pop(forbidden_dna_k, None)
     return out
 
 
@@ -130,6 +141,11 @@ def _default_learning_profile() -> dict[str, Any]:
         "demoted_track_d_since": {},
         "dynamic_dna_formula": {"enabled": False, "sample_count": 0, "missed_count": 0},
         "toxic_patterns": {},
+        "learned_guards": {},
+        "feature_leaderboard": {},
+        "expectancy_metrics": {},
+        "walkforward_validation": {},
+        "readiness_scorecard": {},
         "autopsy_summary": {"toxic_breakout": 0, "early_entry": 0, "neutral_chop": 0},
         "phase4_policy": {
             "phase4_active": False,
@@ -138,6 +154,8 @@ def _default_learning_profile() -> dict[str, Any]:
             "default_sl_pct": None,
             "tp_levels_pct": [10.0, 20.0, 30.0],
             "breakeven_trigger_pct": 10.0,
+            "optimal_trailing_callback_pct": None,
+            "anti_overfit_check": {},
         },
         "daily_history": [],
         "last_adjustments": [],

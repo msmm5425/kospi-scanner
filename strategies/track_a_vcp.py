@@ -143,6 +143,15 @@ def evaluate_track_a(
     else:
         invalidation_raw = raw_stop
 
+    sub_mode = (
+        "TTM_SQUEEZE"
+        if sq_cvd["ttm_fired"]
+        else (
+            "TRUE_BOX"
+            if true_box["passed"]
+            else ("CVD_VCP" if sq_cvd["cvd_absorption"] else "CLASSIC_VCP")
+        )
+    )
     track_lbl = (
         "Track A (VCP·TTM 스퀴즈 발사)"
         if sq_cvd["ttm_fired"]
@@ -161,6 +170,7 @@ def evaluate_track_a(
         "failed_reasons": failed,
         "invalidation_raw": round(invalidation_raw, 2),
         "metrics": {
+            "sub_mode": sub_mode,
             "vcp_ratio_pct": round(vcp_ratio * 100.0, 1),
             "avg_5d_range_pct": avg_5,
             "avg_20d_range_pct": avg_20,

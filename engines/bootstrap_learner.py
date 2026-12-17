@@ -12,6 +12,7 @@ from engines.error_log import update_error_logs
 from engines.scanner import run_scan
 from engines.top20_analyzer import analyze_top20
 from providers.base import MarketDataProvider, get_market_index_ohlcv
+from providers.naver_fallback import build_supply_window_from_history
 from storage.repo import StorageRepo, repo as default_repo
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,12 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         index_df: pd.DataFrame,
         sector_map: dict[str, str] | None = None,
         kosdaq_index_df: pd.DataFrame | None = None,
+        historical_supply_cache: dict[str, dict[str, tuple[int, int]]] | None = None,
     ):
         self._universe_meta = {str(u["code"]).zfill(6): u for u in universe_meta}
         self._ohlcv = ohlcv_cache
         self._supply = supply_cache
+        self._historical_supply = historical_supply_cache or {}
         self._index_df = index_df
         self._kosdaq_index_df = kosdaq_index_df if kosdaq_index_df is not None and not kosdaq_index_df.empty else index_df
         self._sector_map = sector_map or {}
@@ -93,6 +96,10 @@ class _WalkForwardSliceProvider(MarketDataProvider):
             "is_safe": is_safe,
             "reject_reason": "" if is_safe else "거래정지",
             "price": close_p,
+            "open": open_p,
+            "high": float(last["high"]),
+            "low": float(last["low"]),
+            "volume": vol,
             "chg_pct": round(chg, 2),
             "trading_val": tval,
         }
@@ -118,22 +125,51 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         end_date: str | None = None,
     ) -> dict[str, Any]:
         norm = str(code).zfill(6)
+        eff = end_date or self.current_date
+        # 1) 실측 일별 외인·기관 수급 이력(무누수 슬라이스) 최우선 사용
+        hist_map = self._historical_supply.get(norm)
+        if hist_map and eff:
+            real_sup = build_supply_window_from_history(hist_map, end_date=eff, days=days)
+            if real_sup is not None:
+                return real_sup
+        # 2) 정적 수급 캐시(Mock 테스트 등)
         sup = self._supply.get(norm)
         if sup:
             return dict(sup)
-        # 과거 원격 수급 이력 미지원 날짜의 경우 거래량·가격 양봉 기반 보수 중립 대체치 제공
-        df = self.get_daily_ohlcv(norm, bars=max(days + 1, 6), end_date=end_date or self.current_date)
-        if len(df) >= 2:
-            last_bull = float(df.iloc[-1]["close"]) > float(df.iloc[-1]["open"])
+        # 3) 과거 수급 미조회 시 단순 양봉(+1000) 가짜 수급 대신 엄격한 CLV*거래량 매집 프록시 사용
+        df = self.get_daily_ohlcv(norm, bars=max(days + 6, 12), end_date=eff)
+        if len(df) >= 6:
+            tail_w = df.tail(max(days, 5)).reset_index(drop=True)
+            vol_avg = float(df["volume"].iloc[:-1].tail(10).mean()) if len(df) > 1 else 0.0
+            flows: list[int] = []
+            for _, r in tail_w.iterrows():
+                hi = float(r["high"])
+                lo = float(r["low"])
+                cl = float(r["close"])
+                op = float(r["open"])
+                vol = float(r["volume"])
+                span = hi - lo
+                clv = (((cl - lo) - (hi - cl)) / span) if span > 0 else (0.5 if cl > op else -0.5)
+                # 종가가 상단권(CLV > 0.2)이고 거래량이 평균 이상일 때만 순매수 추정, 반대는 순매도
+                if clv >= 0.20 and (vol_avg <= 0 or vol >= vol_avg * 0.90):
+                    flows.append(int(round(vol * clv * 0.12)))
+                elif clv <= -0.20:
+                    flows.append(int(round(vol * clv * 0.12)))
+                else:
+                    flows.append(0)
+            w3 = flows[-3:]
+            w5 = flows[-max(1, int(days)) :]
+            today_f = flows[-1]
             return {
-                "frgn_today": 1000 if last_bull else 0,
-                "orgn_today": 1000 if last_bull else 0,
-                "frgn_3d": 1000 if last_bull else 0,
-                "orgn_3d": 1000 if last_bull else 0,
-                "total_5d": 1000 if last_bull else 0,
-                "pos_days_5d": 3 if last_bull else 1,
+                "frgn_today": today_f // 2,
+                "orgn_today": today_f - (today_f // 2),
+                "frgn_3d": sum(w3) // 2,
+                "orgn_3d": sum(w3) - (sum(w3) // 2),
+                "total_5d": sum(w5),
+                "pos_days_5d": sum(1 for x in w5 if x > 0),
                 "intraday_pending": False,
-                "orgn_series": [],
+                "orgn_series": [x - (x // 2) for x in w5],
+                "supply_source": "clv_proxy",
             }
         return {
             "frgn_today": 0,
@@ -144,6 +180,7 @@ class _WalkForwardSliceProvider(MarketDataProvider):
             "pos_days_5d": 0,
             "intraday_pending": True,
             "orgn_series": [],
+            "supply_source": "empty",
         }
 
     def get_index_ohlcv(

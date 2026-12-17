@@ -223,25 +223,49 @@ def _extract_standard_features(
     if code in sector_sync_codes:
         tags.append("SECTOR_SYNC")
 
-    # D-1 시점 진입 가정 시 1:3 R:R 가능 여부 체크
+    # D-1 시점 + 실제 돌파 발사일(당일) 양쪽 R:R 기하학을 검증해 GAP_BREAKAWAY·돌파 패턴의 승격 누락 방지
     pre_low_5 = float(pre_df.tail(5)["low"].min())
-    rr_check = evaluate_rr_geometry(
+    rr_pre = evaluate_rr_geometry(
         df=pre_df,
         entry_price=float(prev["close"]),
         invalidation_raw=pre_low_5,
         track="TRACK_A_VCP",
     )
+
+    today_close = float(today["close"])
+    today_low = float(today["low"])
+    today_atr = float(today["atr14"]) if pd.notna(today.get("atr14")) and float(today["atr14"]) > 0 else (today_close * 0.03)
+    if "GAP_BREAKAWAY" in tags:
+        launch_inval = max(today_low, prev_c * 0.96)
+    else:
+        raw_launch_inval = min(pre_low_5, today_close - 1.5 * today_atr)
+        max_risk_floor = today_close * (1.0 - settings.track_a_max_risk_pct / 100.0)
+        launch_inval = (
+            max(raw_launch_inval, min(today_low, today_close - today_atr))
+            if raw_launch_inval < max_risk_floor
+            else raw_launch_inval
+        )
+    rr_launch = evaluate_rr_geometry(
+        df=df_ind,
+        entry_price=today_close,
+        invalidation_raw=launch_inval,
+        track="TRACK_D",
+    )
+    rr_viable = bool(rr_pre["passed"] or rr_launch["passed"])
+    best_rr = max(float(rr_pre["projected_rr"]), float(rr_launch["projected_rr"]))
     return tags, {
-        "rr_viable_1to3": bool(rr_check["passed"]),
-        "pre_entry_rr": rr_check["projected_rr"],
+        "rr_viable_1to3": rr_viable,
+        "pre_entry_rr": round(best_rr, 2),
     }
 
 
 def _extract_daily_launchpad_dna(
     df_full: pd.DataFrame,
     is_hit: bool = False,
+    index_df: pd.DataFrame | None = None,
+    marcap_krw: float = 0.0,
 ) -> dict[str, Any] | None:
-    """TOP 20 급등주의 발사 직전(일봉) 압축·거래량·이격 DNA 피처 추출."""
+    """TOP 20 급등주의 발사 직전(일봉) 압축·거래량·이격·RS·시총 DNA 피처 추출."""
     if df_full is None or len(df_full) < 35:
         return None
     df_ind = compute_indicators(df_full)
@@ -268,6 +292,8 @@ def _extract_daily_launchpad_dna(
     prev_row = df_ind.iloc[lp_idx - 1]
     close_lp = float(launch_row["close"])
     open_lp = float(launch_row["open"])
+    prev_close_lp = float(prev_row["close"])
+    launch_chg_pct = ((close_lp - prev_close_lp) / max(prev_close_lp, 1e-8)) * 100.0
     vma_p = float(launch_row.get("vol_ma20_prev") or launch_row.get("vol_ma20") or 0.0)
     launch_vol_x = (float(launch_row["volume"]) / vma_p) if vma_p > 0 else 0.0
     uwick = float(launch_row.get("upper_wick_ratio") or 0.0)
@@ -281,19 +307,43 @@ def _extract_daily_launchpad_dna(
     v_base = float(df_ind["volume"].iloc[max(0, lp_idx - 23):max(1, lp_idx - 5)].mean())
     pre_dry = (v_rec / max(v_base, 1e-8)) if v_base > 0 else 1.0
     pre_rsi = float(prev_row["rsi6"]) if pd.notna(prev_row.get("rsi6")) else 50.0
-    prev_close_lp = float(prev_row["close"])
     ma20_pre = float(prev_row["ma20"]) if pd.notna(prev_row.get("ma20")) else prev_close_lp
     dist_ma20 = ((prev_close_lp - ma20_pre) / max(ma20_pre, 1e-8)) * 100.0
+    atr14_lp = float(launch_row["atr14"]) if pd.notna(launch_row.get("atr14")) else 0.0
+    atr14_pct = (atr14_lp / max(close_lp, 1e-8)) * 100.0 if atr14_lp > 0 else 0.0
 
-    return {
-        "launch_date": str(launch_row.get("date") or ""),
+    launch_date = str(launch_row.get("date") or "")
+    rs_20d: float | None = None
+    if lp_idx >= 20:
+        stock_20_base = float(df_ind.iloc[lp_idx - 20]["close"])
+        if stock_20_base > 0:
+            stock_ret20 = ((close_lp - stock_20_base) / stock_20_base) * 100.0
+            idx_ret20 = 0.0
+            if index_df is not None and not index_df.empty:
+                idx_sub = index_df[index_df["date"].astype(str) <= launch_date] if launch_date else index_df
+                if len(idx_sub) >= 21:
+                    ic_now = float(idx_sub.iloc[-1]["close"])
+                    ic_20 = float(idx_sub.iloc[-21]["close"])
+                    if ic_20 > 0:
+                        idx_ret20 = ((ic_now - ic_20) / ic_20) * 100.0
+            rs_20d = round(stock_ret20 - idx_ret20, 2)
+
+    dna_out: dict[str, Any] = {
+        "launch_date": launch_date,
         "missed": not bool(is_hit),
         "launch_vol_x": round(launch_vol_x, 3),
+        "launch_chg_pct": round(launch_chg_pct, 2),
         "pre_bb_width": round(pre_bb_width, 3),
         "pre_dry": round(pre_dry, 3),
         "pre_rsi": round(pre_rsi, 2),
         "dist_ma20": round(dist_ma20, 2),
+        "atr14_pct": round(atr14_pct, 2),
     }
+    if rs_20d is not None:
+        dna_out["rs_20d"] = rs_20d
+    if marcap_krw > 0:
+        dna_out["marcap_uk"] = round(marcap_krw / 1e8, 1)
+    return dna_out
 
 
 def analyze_top20(
@@ -364,7 +414,12 @@ def analyze_top20(
             )
             try:
                 df_hit = provider.get_daily_ohlcv(code, bars=settings.ohlcv_bars + 5, end_date=target_date)
-                dna_hit = _extract_daily_launchpad_dna(df_hit, is_hit=True)
+                dna_hit = _extract_daily_launchpad_dna(
+                    df_hit,
+                    is_hit=True,
+                    index_df=index_by_market.get(mkt, index_df),
+                    marcap_krw=marcap_krw,
+                )
             except Exception:
                 dna_hit = None
             if dna_hit:
@@ -399,7 +454,12 @@ def analyze_top20(
             d1_date = str(df_full.iloc[-2]["date"]) if len(df_full) >= 2 else target_date
             supply_d1 = provider.get_investor_supply(code, days=5, end_date=d1_date)
             feat_tags, rr_meta = _extract_standard_features(code, df_full, supply_d1, sector_sync_codes)
-            dna_miss = _extract_daily_launchpad_dna(df_full, is_hit=False)
+            dna_miss = _extract_daily_launchpad_dna(
+                df_full,
+                is_hit=False,
+                index_df=mkt_idx_df,
+                marcap_krw=marcap_krw,
+            )
         except Exception as e:
             logger.warning("TOP20 역추적 실패 [%s(%s)] -> 스킵: %s", name, code, e)
             continue

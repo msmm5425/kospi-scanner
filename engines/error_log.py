@@ -4,12 +4,162 @@ from datetime import datetime
 import logging
 from typing import Any
 
+import pandas as pd
+
 from config.settings import KST, settings
+from engines.position_tracker import _calc_tp1_price, _calc_trailing_callback_pct
 from indicators.technicals import compute_indicators
 from providers.base import MarketDataProvider, get_market_index_ohlcv
+from risk.krx_tick import round_to_tick
 from storage.repo import StorageRepo, repo as default_repo
 
 logger = logging.getLogger(__name__)
+
+_KRX_FRICTION_PCT = 0.35
+
+
+def simulate_daily_trade_outcome(
+    post_df: pd.DataFrame,
+    entry_p: float,
+    stop_p: float,
+    tp1_p: float,
+    callback_pct: float,
+    risk_pct: float,
+    friction_pct: float = _KRX_FRICTION_PCT,
+) -> dict[str, Any]:
+    """일봉 기반 Zero-Lookahead 100% 전량 트레일링 + 1R 손절 실현손익 시뮬레이터."""
+    if post_df is None or post_df.empty or entry_p <= 0:
+        return {
+            "close_type": "ACTIVE",
+            "exit_price": int(round(entry_p)) if entry_p > 0 else 0,
+            "exit_day": 0,
+            "realized_pct": 0.0,
+            "realized_r": 0.0,
+            "trailing_armed": False,
+        }
+
+    eff_cb = max(5.0, min(20.0, float(callback_pct or 10.0)))
+    trail_mult = 1.0 - (eff_cb / 100.0)
+    armed = False
+    conf_high = entry_p
+    trail_stop = max(0.0, float(stop_p))
+    eff_tp1 = float(tp1_p) if float(tp1_p or 0.0) > entry_p else entry_p * 1.10
+
+    close_type = "TIME_EXIT_D10"
+    exit_price = float(post_df.iloc[-1]["close"])
+    exit_day = len(post_df)
+
+    for day_i, (_, bar) in enumerate(post_df.iterrows(), start=1):
+        b_o = float(bar["open"])
+        b_h = float(bar["high"])
+        b_l = float(bar["low"])
+        b_c = float(bar["close"])
+        if not armed:
+            if stop_p > 0 and (b_o <= stop_p or b_l <= stop_p):
+                exit_price = round_to_tick(b_o if b_o <= stop_p else stop_p, mode="nearest")
+                close_type = "STOP_LOSS"
+                exit_day = day_i
+                break
+            if b_h > conf_high:
+                conf_high = b_h
+            if bool(getattr(settings, "enable_trailing_100", True)) and b_h >= eff_tp1:
+                armed = True
+                raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
+                mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
+                if mfe_now >= (eff_cb + 1.5):
+                    raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
+                trail_stop = max(trail_stop, stop_p, raw_ts)
+        else:
+            # Zero-Lookahead: 기존 방어선 이탈을 당일 고점 갱신보다 우선 판정
+            if b_o <= trail_stop or b_l <= trail_stop:
+                exit_price = round_to_tick(b_o if b_o <= trail_stop else trail_stop, mode="nearest")
+                net_raw = ((exit_price - entry_p) / entry_p) * 100.0 - friction_pct
+                close_type = "TRAILING_100_PROFIT" if net_raw > 0.0 else "TRAILING_100_BE"
+                exit_day = day_i
+                break
+            if b_h > conf_high:
+                conf_high = b_h
+                raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
+                mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
+                if mfe_now >= (eff_cb + 1.5):
+                    raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
+                trail_stop = max(trail_stop, raw_ts)
+    else:
+        if armed:
+            close_type = "TIME_EXIT_TRAILING"
+
+    realized_pct = round(((exit_price - entry_p) / entry_p) * 100.0 - friction_pct, 2)
+    realized_r = round(realized_pct / risk_pct, 2) if risk_pct > 0 else 0.0
+    return {
+        "close_type": close_type,
+        "exit_price": int(round(exit_price)),
+        "exit_day": exit_day,
+        "realized_pct": realized_pct,
+        "realized_r": realized_r,
+        "trailing_armed": armed,
+    }
+
+
+def simulate_from_daily_path(
+    daily_path: list[list[float]],
+    risk_pct: float,
+    sl_pct_override: float | None = None,
+    tp1_pct: float = 10.0,
+    callback_pct: float = 10.0,
+    friction_pct: float = _KRX_FRICTION_PCT,
+) -> dict[str, Any]:
+    """저장된 상대 수익률 경로([[o%, h%, l%, c%], ...])로 SL/트레일링 콜백 기대값(R)을 무누수 재시뮬레이션한다."""
+    if not daily_path or risk_pct <= 0:
+        return {"realized_pct": 0.0, "realized_r": 0.0, "close_type": "EMPTY"}
+
+    eff_sl_pct = -abs(float(risk_pct))
+    if sl_pct_override is not None:
+        eff_sl_pct = max(eff_sl_pct, -abs(float(sl_pct_override)))
+    eff_tp1_pct = max(5.0, float(tp1_pct))
+    eff_cb = max(5.0, min(20.0, float(callback_pct)))
+    armed = False
+    peak_mult = 1.0
+    trail_stop_pct = eff_sl_pct
+    exit_pct = float(daily_path[-1][3])
+    close_type = "TIME_EXIT_D10"
+
+    for bar in daily_path:
+        if len(bar) < 4:
+            continue
+        o_p, h_p, l_p, _c_p = float(bar[0]), float(bar[1]), float(bar[2]), float(bar[3])
+        if not armed:
+            if o_p <= eff_sl_pct or l_p <= eff_sl_pct:
+                exit_pct = o_p if o_p <= eff_sl_pct else eff_sl_pct
+                close_type = "STOP_LOSS"
+                break
+            if (1.0 + h_p / 100.0) > peak_mult:
+                peak_mult = 1.0 + h_p / 100.0
+            if h_p >= eff_tp1_pct:
+                armed = True
+                raw_stop_pct = (peak_mult * (1.0 - eff_cb / 100.0) - 1.0) * 100.0
+                if (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
+                    raw_stop_pct = max(raw_stop_pct, 0.5)
+                trail_stop_pct = max(trail_stop_pct, eff_sl_pct, raw_stop_pct)
+        else:
+            if o_p <= trail_stop_pct or l_p <= trail_stop_pct:
+                exit_pct = o_p if o_p <= trail_stop_pct else trail_stop_pct
+                close_type = "TRAILING_100_PROFIT" if (exit_pct - friction_pct) > 0 else "TRAILING_100_BE"
+                break
+            if (1.0 + h_p / 100.0) > peak_mult:
+                peak_mult = 1.0 + h_p / 100.0
+                raw_stop_pct = (peak_mult * (1.0 - eff_cb / 100.0) - 1.0) * 100.0
+                if (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
+                    raw_stop_pct = max(raw_stop_pct, 0.5)
+                trail_stop_pct = max(trail_stop_pct, raw_stop_pct)
+
+    realized_pct = round(exit_pct - friction_pct, 2)
+    eff_r_denom = max(1.0, abs(eff_sl_pct))
+    realized_r = round(realized_pct / eff_r_denom, 2)
+    return {
+        "realized_pct": realized_pct,
+        "realized_r": realized_r,
+        "close_type": close_type,
+    }
 
 
 def _diagnose_error_tags(
@@ -239,12 +389,32 @@ def update_error_logs(
                 closes_map[key] = None
 
         prev_tr = dict(sig.get("tracking") or {})
+        tp1_p = _calc_tp1_price(sig)
+        cb_pct = _calc_trailing_callback_pct(sig)
+        sim_out = simulate_daily_trade_outcome(
+            post_df=post_10,
+            entry_p=entry_p,
+            stop_p=stop_p,
+            tp1_p=float(tp1_p),
+            callback_pct=cb_pct,
+            risk_pct=risk_pct,
+        )
+        daily_path = [
+            [
+                round(((float(r["open"]) - entry_p) / entry_p) * 100.0, 2),
+                round(((float(r["high"]) - entry_p) / entry_p) * 100.0, 2),
+                round(((float(r["low"]) - entry_p) / entry_p) * 100.0, 2),
+                round(((float(r["close"]) - entry_p) / entry_p) * 100.0, 2),
+            ]
+            for _, r in post_10.iterrows()
+        ]
         is_completed = days_elapsed >= settings.error_tracking_max_days
         early_completed = False
         autopsy_meta: dict[str, Any] = {}
 
         # 1) 실시간 100% 트레일링 청산 건은 즉시 완료 유지
-        if str(prev_tr.get("close_type") or "").startswith("TRAILING_100_"):
+        has_live_trail_exit = str(prev_tr.get("close_type") or "").startswith("TRAILING_100_")
+        if has_live_trail_exit:
             is_completed = True
             early_completed = bool(days_elapsed < settings.error_tracking_max_days)
 
@@ -290,8 +460,21 @@ def update_error_logs(
                 "hit_30pct": hit_30,
                 "hit_3r": hit_3r,
                 "closes": closes_map,
+                "daily_path": daily_path,
             }
         )
+        if is_completed:
+            if has_live_trail_exit and prev_tr.get("realized_pct") is not None:
+                if prev_tr.get("realized_r") is None and risk_pct > 0:
+                    next_tracking["realized_r"] = round(float(prev_tr["realized_pct"]) / risk_pct, 2)
+            elif prev_tr.get("realized_pct") is not None and stopped_out and prev_tr.get("close_type") == "STOP_LOSS":
+                if prev_tr.get("realized_r") is None and risk_pct > 0:
+                    next_tracking["realized_r"] = round(float(prev_tr["realized_pct"]) / risk_pct, 2)
+            else:
+                next_tracking["close_type"] = sim_out["close_type"]
+                next_tracking["exit_price"] = sim_out["exit_price"]
+                next_tracking["realized_pct"] = sim_out["realized_pct"]
+                next_tracking["realized_r"] = sim_out["realized_r"]
         if autopsy_meta:
             next_tracking.update(autopsy_meta)
         updated_sig["tracking"] = next_tracking

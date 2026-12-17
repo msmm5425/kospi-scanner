@@ -126,6 +126,7 @@ def evaluate_track_e(
         "failed_reasons": failed,
         "invalidation_raw": invalidation_raw,
         "metrics": {
+            "sub_mode": "SFP_SPRING",
             "prior_floor": round(prior_floor, 2),
             "sweep_depth_pct": round(sweep_depth_pct, 2),
             "lower_wick_max_pct": round(max_lwick_3 * 100.0, 1),

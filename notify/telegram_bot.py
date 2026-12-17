@@ -266,15 +266,43 @@ def format_top20_analysis_message(
             f"(실전 {sc.get('live_completed', 0)}, 승자 {sc.get('effective_winners', 0)}/15) | "
             f"3R 달성률 {learning_result.get('win_3r_rate', 0.0):.1f}% | 평균MFE +{learning_result.get('avg_mfe', 0.0):.1f}%"
         )
+        exp_eff = (learning_result.get("expectancy_metrics") or {}).get("effective") or {}
+        if int(exp_eff.get("count") or 0) > 0:
+            lines.append(
+                f"• 실현 성과: E[R] {float(exp_eff.get('expectancy_r', 0.0)):+.2f}R | "
+                f"PF {float(exp_eff.get('profit_factor', 0.0)):.2f} | "
+                f"실현승률 {float(exp_eff.get('win_rate_pct', 0.0)):.1f}% | "
+                f"평균실현 {float(exp_eff.get('avg_realized_pct', 0.0)):+.2f}%"
+            )
+        rd = learning_result.get("readiness_scorecard") or {}
+        if rd.get("score") is not None:
+            lines.append(f"• 실전 완성도: {int(rd.get('score', 0))}/100점 — {rd.get('grade', '')}")
+        wf = learning_result.get("walkforward_validation") or {}
+        if wf.get("run_date"):
+            c_oos = wf.get("calibrated_oos") or {}
+            b_oos = wf.get("baseline_oos") or {}
+            oos_badge = "개선통과✅" if wf.get("oos_improved") else ("과적합롤백🛡️" if wf.get("oos_degraded") else "유지")
+            lines.append(
+                f"• 워크포워드 OOS({wf.get('oos_period', '')}): "
+                f"E[R] {float(b_oos.get('expectancy_r', 0.0)):+.2f}->{float(c_oos.get('expectancy_r', 0.0)):+.2f} "
+                f"(PF {float(c_oos.get('profit_factor', 0.0)):.2f}, {int(wf.get('oos_trades', 0))}건 | {oos_badge})"
+            )
         promo = learning_result.get("promoted_track_d_patterns") or []
         if promo:
             lines.append(f"• 활성 Track D: {', '.join(promo)}")
         dna_f = learning_result.get("dynamic_dna_formula") or {}
         if dna_f.get("enabled"):
+            vol_cap = f"~{float(dna_f['launch_vol_max']):.1f}x" if dna_f.get("launch_vol_max") else "+"
+            rs_d = float(dna_f.get("rs_20d_min_delta") or 0.0)
+            rs_note = f" · RS델타 {rs_d:+.1f}%p" if rs_d != 0.0 else ""
             lines.append(
                 f"• TOP20 동적 DNA: BB폭<={dna_f.get('bb_width_max', 0):.1f}% · "
-                f"거래량>={dna_f.get('launch_vol_min', 0):.1f}x ({dna_f.get('sample_count', 0)}표본)"
+                f"거래량 {dna_f.get('launch_vol_min', 0):.1f}x{vol_cap}{rs_note} ({dna_f.get('sample_count', 0)}표본)"
             )
+        guards = learning_result.get("learned_guards") or {}
+        active_guards = [k for k, v in guards.items() if isinstance(v, dict) and v.get("blocked")]
+        if active_guards:
+            lines.append(f"• 활성 학습가드({len(active_guards)}건): {', '.join(active_guards[:3])}")
         adjs = learning_result.get("adjustments") or []
         aut = learning_result.get("autopsy_summary") or {}
         aut_tot = int(aut.get("toxic_breakout", 0)) + int(aut.get("early_entry", 0)) + int(aut.get("neutral_chop", 0))
@@ -369,6 +397,73 @@ def format_weekly_report_message(report: dict[str, Any]) -> str:
             f"거래량>={dna_lp.get('launch_vol_min', 0):.1f}x ({dna_lp.get('sample_count', 0)}표본)"
         )
 
+    exp_all = report.get("expectancy_all") or {}
+    if int(exp_all.get("count") or 0) > 0:
+        lines.append(
+            f"▪ 실현 기대값(완료 {int(exp_all.get('count', 0))}건): "
+            f"E[R] {float(exp_all.get('expectancy_r', 0.0)):+.2f}R | PF {float(exp_all.get('profit_factor', 0.0)):.2f} | "
+            f"실현승률 {float(exp_all.get('win_rate_pct', 0.0)):.1f}% | MDD {float(exp_all.get('max_drawdown_r', 0.0)):.1f}R"
+        )
+    mkt_st = report.get("market_stats") or {}
+    kp_m = mkt_st.get("KOSPI") or {}
+    kq_m = mkt_st.get("KOSDAQ") or {}
+    if int(kp_m.get("count") or 0) > 0 or int(kq_m.get("count") or 0) > 0:
+        lines.append(
+            f"▪ 시장별 기대값: KOSPI {float(kp_m.get('expectancy_r', 0.0)):+.2f}R({int(kp_m.get('count', 0))}건) vs "
+            f"KOSDAQ {float(kq_m.get('expectancy_r', 0.0)):+.2f}R({int(kq_m.get('count', 0))}건)"
+        )
+    rd_lp = lp.get("readiness_scorecard") or {}
+    if rd_lp.get("score") is not None:
+        lines.append(f"▪ 실전 완성도 스코어: {int(rd_lp.get('score', 0))}/100점 ({rd_lp.get('grade', '')})")
+        ms_list = rd_lp.get("next_milestones") or []
+        if ms_list:
+            lines.append("  - 다음 보완 과제: " + " / ".join(ms_list[:3]))
+
+    return "\n".join(lines)
+
+
+def format_walkforward_calibration_message(result: dict[str, Any]) -> str:
+    """무누수 Purged Train/OOS 워크포워드 백테스트 검증 · 보정 완료 텔레그램 리포트."""
+    wf = result.get("walkforward_validation") or {}
+    learn = result.get("learning") or {}
+    b_oos = wf.get("baseline_oos") or {}
+    c_oos = wf.get("calibrated_oos") or {}
+    tr_m = wf.get("train_metrics") or {}
+    rd = learn.get("readiness_scorecard") or {}
+    p4 = learn.get("phase4_policy") or {}
+    guards = learn.get("learned_guards") or {}
+    active_guards = [k for k, v in guards.items() if isinstance(v, dict) and v.get("blocked")]
+    verdict = (
+        "✅ OOS 기대값 개선 검증 통과"
+        if wf.get("oos_improved")
+        else ("🛡️ 과적합 방어 롤백 발동" if wf.get("oos_degraded") else "⚖️ 기준 전략 유지(중립)")
+    )
+    lines = [
+        f"🧪 [KOSPI·KOSDAQ 워크포워드 OOS 정밀 검증 완료] ({wf.get('run_date', '')})",
+        f"▪ 범위: 최근 {wf.get('days_replayed', 0)}거래일 × {wf.get('stocks_loaded', 0)}종목 (실수급 {wf.get('real_supply_stocks', 0)}종목)",
+        f"▪ 분할: Train({wf.get('train_period', '')}) → Purge {wf.get('purge_gap_days', 0)}일 → OOS({wf.get('oos_period', '')})",
+        f"▪ 판정: {verdict}",
+        "",
+        f"• Train({int(tr_m.get('count', 0))}건): E[R] {float(tr_m.get('expectancy_r', 0.0)):+.2f}R | "
+        f"PF {float(tr_m.get('profit_factor', 0.0)):.2f} | 승률 {float(tr_m.get('win_rate_pct', 0.0)):.1f}%",
+        f"• OOS 기준({int(b_oos.get('count', 0))}건): E[R] {float(b_oos.get('expectancy_r', 0.0)):+.2f}R | "
+        f"PF {float(b_oos.get('profit_factor', 0.0)):.2f} | MDD {float(b_oos.get('max_drawdown_r', 0.0)):.1f}R",
+        f"• OOS 보정({int(c_oos.get('count', 0))}건): E[R] {float(c_oos.get('expectancy_r', 0.0)):+.2f}R | "
+        f"PF {float(c_oos.get('profit_factor', 0.0)):.2f} | MDD {float(c_oos.get('max_drawdown_r', 0.0)):.1f}R",
+    ]
+    if p4.get("phase4_active"):
+        cb_txt = (
+            f" | 최적 콜백 {float(p4['optimal_trailing_callback_pct']):.1f}%"
+            if p4.get("optimal_trailing_callback_pct") is not None
+            else ""
+        )
+        lines.append(
+            f"• Phase 4 활성: SL {float(p4.get('default_sl_pct', -5.0)):+.2f}% | TP {p4.get('tp_levels_pct', [])}{cb_txt}"
+        )
+    if active_guards:
+        lines.append(f"• 학습 마이크로가드({len(active_guards)}건): {', '.join(active_guards[:4])}")
+    if rd.get("score") is not None:
+        lines.append(f"• 현재 실전 완성도: {int(rd.get('score', 0))}/100점 — {rd.get('grade', '')}")
     return "\n".join(lines)
 
 
@@ -651,3 +746,6 @@ class TelegramNotifier:
 
     def send_position_event(self, signal: dict[str, Any], event: dict[str, Any]) -> bool:
         return self.send_text(format_position_event_message(signal, event))
+
+    def send_walkforward_report(self, result: dict[str, Any]) -> bool:
+        return self.send_text(format_walkforward_calibration_message(result))

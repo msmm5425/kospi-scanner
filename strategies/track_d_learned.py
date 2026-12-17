@@ -43,11 +43,13 @@ def _eval_dynamic_dna_pattern(
     vol_today = float(row["volume"])
     chg_today_pct = ((close_today - prev_close) / max(prev_close, 1e-8)) * 100.0
 
-    # 실전 오답 분석 기반 Track D DNA 품질 컷: 저탄력·저RS·초대형 저베타주 노이즈 차단
-    min_dna_chg = float(getattr(settings, "track_d_dna_min_chg_pct", 3.5))
+    # 실전 오답 분석 + 대조(Contrastive) 자동학습 기반 Track D DNA 품질 컷 (델타 합산으로 Secret 비노출 유지)
+    chg_delta = max(-1.0, min(3.0, float(dna_formula.get("chg_min_delta") or 0.0)))
+    min_dna_chg = max(1.5, float(getattr(settings, "track_d_dna_min_chg_pct", 3.5)) + chg_delta)
     if chg_today_pct < min_dna_chg:
         return None
-    min_dna_rs = float(getattr(settings, "track_d_dna_min_rs_20d", 6.0))
+    rs_delta = max(-2.0, min(10.0, float(dna_formula.get("rs_20d_min_delta") or 0.0)))
+    min_dna_rs = float(getattr(settings, "track_d_dna_min_rs_20d", 6.0)) + rs_delta
     if rs_20d is not None and float(rs_20d) < min_dna_rs:
         return None
     max_dna_mc = int(getattr(settings, "track_d_dna_max_marcap_krw", 3_000_000_000_000))
@@ -62,9 +64,13 @@ def _eval_dynamic_dna_pattern(
     vol_ratio = (vol_today / vol_ma20_prev) if vol_ma20_prev > 0 else 0.0
 
     req_vol = max(1.5, float(dna_formula.get("launch_vol_min", 1.8)))
+    raw_vol_max = dna_formula.get("launch_vol_max")
+    max_vol_cap = max(req_vol + 1.5, float(raw_vol_max)) if raw_vol_max is not None else None
     uwick = float(row.get("upper_wick_ratio", 0.0))
     short_hi_10 = float(df.iloc[-11:-1]["high"].max())
     if close_today <= open_today or uwick > 0.44 or vol_ratio < req_vol or close_today < short_hi_10 * 0.985:
+        return None
+    if max_vol_cap is not None and vol_ratio > max_vol_cap:
         return None
 
     pre_bb_width = float(df["bb_width"].iloc[-9:-1].min()) if "bb_width" in df.columns and df["bb_width"].iloc[-9:-1].notna().any() else 12.0
@@ -114,6 +120,7 @@ def _eval_dynamic_dna_pattern(
     return {
         "invalidation_raw": round(inval, 2),
         "metrics": {
+            "sub_mode": "DYNAMIC_DNA",
             "dna_matched": matched_cnt,
             "pre_bb_width": round(pre_bb_width, 2),
             "pre_vol_dry": round(pre_dry, 2),
@@ -233,6 +240,8 @@ def evaluate_track_d(
     for pat in patterns:
         hit = _eval_single_pattern(pat, df, supply)
         if hit is not None:
+            pat_metrics = dict(hit.get("metrics") or {})
+            pat_metrics.setdefault("sub_mode", pat)
             return {
                 "track": f"TRACK_D_{pat}",
                 "track_label": f"Track D ({_PATTERN_LABELS[pat]} · 자동승격)",
@@ -241,7 +250,7 @@ def evaluate_track_d(
                 "total_checks": 1,
                 "failed_reasons": [],
                 "invalidation_raw": hit["invalidation_raw"],
-                "metrics": hit["metrics"],
+                "metrics": pat_metrics,
             }
 
     if dna_enabled:

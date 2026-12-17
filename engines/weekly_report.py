@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 
 from config.settings import KST
+from engines.auto_learner import compute_expectancy_metrics
 from notify.telegram_bot import TelegramNotifier
 from storage.repo import StorageRepo, repo as default_repo
 
@@ -140,6 +141,18 @@ def build_weekly_report(
     )
 
     learning_profile = store.load_learning_profile()
+    completed_all = [s for s in signals if (s.get("tracking") or {}).get("status") == "COMPLETED"]
+    completed_live = [
+        s for s in completed_all if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"
+    ]
+    market_stats = {
+        "KOSPI": compute_expectancy_metrics(
+            [s for s in completed_all if str(s.get("market") or (s.get("snapshot") or {}).get("market") or "KOSPI").upper() == "KOSPI"]
+        ),
+        "KOSDAQ": compute_expectancy_metrics(
+            [s for s in completed_all if str(s.get("market") or (s.get("snapshot") or {}).get("market") or "KOSPI").upper() == "KOSDAQ"]
+        ),
+    }
     return {
         "as_of_date": ref_date_str,
         "weekly_signal_count": len(weekly_signals),
@@ -147,6 +160,9 @@ def build_weekly_report(
         "winner_sample_count": len(winners),
         "phase4_ready": bool((learning_profile.get("phase4_policy") or {}).get("phase4_active")) or len(winners) >= 30,
         "learning_profile": learning_profile,
+        "expectancy_all": compute_expectancy_metrics(completed_all),
+        "expectancy_live": compute_expectancy_metrics(completed_live),
+        "market_stats": market_stats,
         "track_stats": track_stats,
         "regime_stats": regime_stats,
         "top3_errors": top3_errors,

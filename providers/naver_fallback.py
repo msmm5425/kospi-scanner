@@ -473,3 +473,117 @@ def fetch_naver_investor_supply(
     except Exception as e:
         logger.debug("Naver integration supply (%s) failed: %s", norm_code, e)
         return None
+
+
+def parse_naver_frgn_html(html_text: str) -> dict[str, tuple[int, int]]:
+    """네이버 금융 투자자별 매매동향(frgn.naver) HTML에서 {YYYY-MM-DD: (외인순매수, 기관순매수)}를 추출한다."""
+    if not html_text:
+        return {}
+    soup = BeautifulSoup(html_text, "html.parser")
+    out: dict[str, tuple[int, int]] = {}
+    date_re = re.compile(r"^(\d{4})\.(\d{2})\.(\d{2})$")
+
+    for tbl in soup.find_all("table"):
+        txt = tbl.get_text(" ", strip=True)
+        if "기관" not in txt or "외국인" not in txt or "순매매량" not in txt:
+            continue
+        for tr in tbl.find_all("tr"):
+            cells = [td.get_text(" ", strip=True) for td in tr.find_all("td")]
+            if len(cells) < 7:
+                continue
+            m = date_re.match(cells[0])
+            if not m:
+                continue
+            dt_iso = f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+            orgn = int(round(_parse_num(cells[5])))
+            frgn = int(round(_parse_num(cells[6])))
+            out[dt_iso] = (frgn, orgn)
+        if out:
+            break
+    return out
+
+
+def fetch_naver_historical_supply(
+    code: str,
+    max_pages: int = 5,
+    session: requests.Session | None = None,
+) -> dict[str, tuple[int, int]]:
+    """워크포워드 검증용 과거 일별 외인·기관 순매수 테이블({YYYY-MM-DD: (frgn, orgn)})을 조회한다."""
+    norm_code = str(code).zfill(6)
+    sess = session or requests.Session()
+    headers = {
+        "User-Agent": _NAVER_HEADERS["User-Agent"],
+        "Referer": f"https://finance.naver.com/item/frgn.naver?code={norm_code}",
+    }
+    history: dict[str, tuple[int, int]] = {}
+    for page in range(1, max(1, int(max_pages)) + 1):
+        url = f"https://finance.naver.com/item/frgn.naver?code={norm_code}&page={page}"
+        try:
+            resp = sess.get(url, headers=headers, timeout=8.0)
+            if resp.status_code != 200 or not resp.content:
+                break
+            html = resp.content.decode("euc-kr", errors="replace")
+            parsed = parse_naver_frgn_html(html)
+            if not parsed:
+                break
+            prev_len = len(history)
+            history.update(parsed)
+            if len(history) == prev_len:
+                break
+        except Exception as e:
+            logger.debug("Naver frgn historical supply (%s p=%s) failed: %s", norm_code, page, e)
+            break
+
+    if not history:
+        # frgn.naver 실패 시 모바일 integration API 최근 치라도 확보
+        try:
+            resp = sess.get(
+                f"https://m.stock.naver.com/api/stock/{norm_code}/integration",
+                headers=_NAVER_HEADERS,
+                timeout=8.0,
+            )
+            if resp.status_code == 200:
+                rows = (resp.json() or {}).get("dealTrendInfos") or []
+                for r in rows:
+                    dt = str(r.get("bizdate") or "").strip()
+                    if len(dt) != 8 or not dt.isdigit():
+                        continue
+                    raw_f = str(r.get("foreignerPureBuyQuant") or "").strip()
+                    raw_o = str(r.get("organPureBuyQuant") or "").strip()
+                    if raw_f in ("", "-", "N/A") and raw_o in ("", "-", "N/A"):
+                        continue
+                    dt_iso = f"{dt[:4]}-{dt[4:6]}-{dt[6:8]}"
+                    history[dt_iso] = (int(round(_parse_num(raw_f))), int(round(_parse_num(raw_o))))
+        except Exception:
+            pass
+    return history
+
+
+def build_supply_window_from_history(
+    history_map: dict[str, tuple[int, int]] | None,
+    end_date: str,
+    days: int = 5,
+) -> dict[str, Any] | None:
+    """과거 일별 수급 테이블에서 end_date 이하 구간만 무누수 슬라이스해 표준 수급 dict로 변환한다."""
+    if not history_map or not end_date:
+        return None
+    eff_end = str(end_date)[:10]
+    eligible = sorted((d, v) for d, v in history_map.items() if d <= eff_end)
+    if not eligible:
+        return None
+    eff_days = max(1, int(days))
+    recent = eligible[-max(eff_days, 5) :]
+    w3 = recent[-3:]
+    w5 = recent[-eff_days:]
+    exact_today = recent[-1][0] == eff_end
+    return {
+        "frgn_today": int(recent[-1][1][0]) if exact_today else 0,
+        "orgn_today": int(recent[-1][1][1]) if exact_today else 0,
+        "frgn_3d": sum(int(x[1][0]) for x in w3),
+        "orgn_3d": sum(int(x[1][1]) for x in w3),
+        "total_5d": sum(int(x[1][0]) + int(x[1][1]) for x in w5),
+        "pos_days_5d": sum(1 for x in w5 if (int(x[1][0]) + int(x[1][1])) > 0),
+        "intraday_pending": not exact_today,
+        "orgn_series": [int(x[1][1]) for x in w5],
+        "supply_source": "real_naver",
+    }
