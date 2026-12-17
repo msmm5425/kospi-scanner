@@ -799,9 +799,9 @@ def _autopsy_loss_weight(sig: dict[str, Any]) -> float:
         return 0.0
     aut_type = str((sig.get("tracking") or {}).get("autopsy_type") or "").upper()
     if aut_type == "EARLY_ENTRY":
-        return 0.25
+        return 0.70
     if aut_type == "NEUTRAL_CHOP":
-        return 0.60
+        return 0.85
     return 1.0
 
 
@@ -828,14 +828,17 @@ def _update_toxic_patterns_bayesian(
         bucket["eff_losses"] += w * lost
         bucket["sigs"].append(sig)
 
-    prior_strength = 5.0
-    prior_loss = 2.5
+    prior_strength = 3.0
+    prior_loss = 1.5
     next_toxic: dict[str, Any] = {}
     for key, g in groups.items():
         eff_n = g["eff_n"]
         smoothed_loss_rate = (g["eff_losses"] + prior_loss) / (eff_n + prior_strength)
         exp_m = compute_expectancy_metrics(g["sigs"])
-        blocked = bool(eff_n >= 8.0 and smoothed_loss_rate >= 0.72 and exp_m["expectancy_r"] <= 0.0)
+        blocked = bool(
+            (eff_n >= 8.0 and smoothed_loss_rate >= 0.72 and exp_m["expectancy_r"] <= 0.0)
+            or (eff_n >= 5.0 and smoothed_loss_rate >= 0.68 and exp_m["expectancy_r"] <= -0.50)
+        )
         reason = (
             f"손실률 {smoothed_loss_rate * 100:.0f}% · E[R] {exp_m['expectancy_r']:+.2f} "
             f"(유효표본 {eff_n:.1f})"
@@ -903,8 +906,8 @@ def _update_feature_matrix_and_guards(
             slot["eff_losses"] += w * lost
             slot["sigs"].append(sig)
 
-    prior_n = 5.0
-    prior_l = 2.5
+    prior_n = 3.0
+    prior_l = 1.5
     raw_guards: dict[str, dict[str, Any]] = {}
     scored_slices: list[dict[str, Any]] = []
 
@@ -912,7 +915,10 @@ def _update_feature_matrix_and_guards(
         eff_n = float(g["eff_n"])
         smoothed_loss = (float(g["eff_losses"]) + prior_l) / (eff_n + prior_n)
         exp_m = compute_expectancy_metrics(g["sigs"])
-        blocked = bool(eff_n >= 6.0 and smoothed_loss >= 0.74 and exp_m["expectancy_r"] <= -0.20)
+        blocked = bool(
+            (eff_n >= 6.0 and smoothed_loss >= 0.74 and exp_m["expectancy_r"] <= -0.20)
+            or (eff_n >= 4.5 and smoothed_loss >= 0.70 and exp_m["expectancy_r"] <= -0.40)
+        )
         item = {
             "key": k,
             "count": int(g["count"]),

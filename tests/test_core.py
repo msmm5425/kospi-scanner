@@ -3777,5 +3777,63 @@ def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
     assert hl_res["toxic_patterns"]["TRACK_C_TURNAROUND|NORMAL"]["blocked"] is True
 
 
+def test_walkforward_intraday_cutoff_and_realistic_autopsy_guards(tmp_path) -> None:
+    from engines.auto_learner import run_auto_learning
+    from engines.walkforward_calibrator import _filter_closed_replay_dates
+
+    # 1) 장중(15:35 KST 이전)에는 미확정 당일 날짜 제외, 15:35 이후에는 포함
+    dates = ["2026-12-15", "2026-12-16", "2026-12-17"]
+    pre_close = datetime(2026, 12, 17, 10, 44, tzinfo=KST)
+    at_close = datetime(2026, 12, 17, 15, 35, tzinfo=KST)
+    assert _filter_closed_replay_dates(dates, now_kst=pre_close) == ["2026-12-15", "2026-12-16"]
+    assert _filter_closed_replay_dates(dates, now_kst=at_close) == dates
+    assert _filter_closed_replay_dates(dates, now_kst=pre_close, allow_intraday_today=True) == dates
+
+    # 2) 혼합 부검(EARLY_ENTRY/NEUTRAL_CHOP/TOXIC_BREAKOUT) 실손실 구간이 과할인되지 않고 차단되며,
+    #    양의 기대값 구간은 정상 통과해야 한다.
+    st = StorageRepo(data_dir=tmp_path / "autopsy_realistic")
+    aut_seq = ["EARLY_ENTRY", "EARLY_ENTRY", "EARLY_ENTRY", "NEUTRAL_CHOP", "NEUTRAL_CHOP", "TOXIC_BREAKOUT", "TOXIC_BREAKOUT", "TOXIC_BREAKOUT"]
+    for idx, aut in enumerate(aut_seq):
+        st.upsert_signal(
+            {
+                "signal_id": f"202610{10 + idx:02d}_{880000 + idx}_C",
+                "signal_date": f"2026-10-{10 + idx:02d}",
+                "origin": "BOOTSTRAP",
+                "market": "KOSPI",
+                "code": f"{880000 + idx}",
+                "name": f"혼합손절{idx}",
+                "track": "TRACK_C_TURNAROUND",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.2},
+                "snapshot": {"market": "KOSPI", "sub_mode": "MA60_120_TURN", "marcap_uk": 5000.0, "rs_20d_diff": 8.0, "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": True, "autopsy_type": aut, "mfe_pct": 1.5, "mae_pct": -6.0, "hit_10pct": False, "hit_3r": False, "realized_pct": -5.35, "realized_r": -1.07},
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    for idx in range(5):
+        st.upsert_signal(
+            {
+                "signal_id": f"202611{10 + idx:02d}_{890000 + idx}_D",
+                "signal_date": f"2026-11-{10 + idx:02d}",
+                "origin": "LIVE",
+                "market": "KOSDAQ",
+                "code": f"{890000 + idx}",
+                "name": f"정상승자{idx}",
+                "track": "TRACK_D_DYNAMIC_DNA",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.5},
+                "snapshot": {"market": "KOSDAQ", "sub_mode": "DYNAMIC_DNA", "marcap_uk": 2000.0, "rs_20d_diff": 12.0, "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": False, "mfe_pct": 22.0, "mae_pct": -1.5, "hit_10pct": True, "hit_3r": True, "realized_pct": 12.0, "realized_r": 2.4},
+                "error_tags": [],
+            }
+        )
+    res = run_auto_learning(storage=st, as_of_date="2026-12-17")
+    assert res["toxic_patterns"]["TRACK_C_TURNAROUND|NORMAL"]["blocked"] is True
+    assert res["toxic_patterns"]["TRACK_D|NORMAL"]["blocked"] is False
+    assert res["learned_guards"].get("MARKET|TRACK_C_TURNAROUND|KOSPI", {}).get("blocked") is True
+    assert "MARKET|TRACK_D|KOSDAQ" not in res["learned_guards"]
+
+
+
 
 

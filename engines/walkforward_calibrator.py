@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 import copy
-from datetime import datetime
+from datetime import datetime, time as dt_time
 import json
 import logging
 from pathlib import Path
@@ -315,6 +315,21 @@ def apply_walkforward_stage_file(
     return apply_walkforward_stage(payload, storage=storage, seed_bootstrap_signals=seed_bootstrap_signals)
 
 
+def _filter_closed_replay_dates(
+    all_dates: list[str],
+    now_kst: datetime | None = None,
+    allow_intraday_today: bool = False,
+) -> list[str]:
+    """정규장 마감(15:35 KST) 전 실행 시 미확정 당일 일봉이 리플레이·TOP20 이력을 오염시키지 않도록 제외한다."""
+    if allow_intraday_today or not all_dates:
+        return list(all_dates)
+    ref_now = now_kst or datetime.now(tz=KST)
+    if ref_now.time() < dt_time(15, 35):
+        today_str = ref_now.strftime("%Y-%m-%d")
+        return [d for d in all_dates if str(d)[:10] < today_str]
+    return list(all_dates)
+
+
 def run_walkforward_calibration(
     provider: MarketDataProvider,
     storage: StorageRepo | None = None,
@@ -345,7 +360,11 @@ def run_walkforward_calibration(
     if index_df.empty or len(index_df) < 35:
         return {"ok": False, "reason": "지수 일봉 부족", "days_replayed": 0, "stocks_loaded": 0}
 
-    all_dates = index_df["date"].astype(str).tolist()
+    is_mock = str(getattr(provider, "provider_name", "")).lower() in {"mock", "bootstrap_slice"}
+    all_dates = _filter_closed_replay_dates(
+        index_df["date"].astype(str).tolist(),
+        allow_intraday_today=is_mock,
+    )
     replay_dates = all_dates[-min(len(all_dates) - 25, eff_lookback) :] if len(all_dates) > 35 else all_dates[-20:]
     if len(replay_dates) < 15:
         return {"ok": False, "reason": "리플레이 거래일 부족", "days_replayed": len(replay_dates), "stocks_loaded": 0}
@@ -370,7 +389,6 @@ def run_walkforward_calibration(
     ohlcv_cache: dict[str, pd.DataFrame] = {}
     historical_supply_cache: dict[str, dict[str, tuple[int, int]]] = {}
     static_supply_cache: dict[str, dict[str, Any]] = {}
-    is_mock = str(getattr(provider, "provider_name", "")).lower() in {"mock", "bootstrap_slice"}
 
     tls = threading.local()
 
