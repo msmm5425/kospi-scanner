@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17 10:59:46 KST",
+  "updated_at": "2026-12-17 11:18:30 KST",
   "signals": [
     {
       "signal_id": "20260909_010950_C",
@@ -1297,9 +1297,10 @@
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 11.56,
         "tp1_price": 26950,
-        "trailing_armed": false,
+        "trailing_armed": true,
         "trail_confirmed_high": 27151,
-        "trail_stop_price": 23050
+        "trail_stop_price": 24000,
+        "tp1_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
@@ -1372,7 +1373,7 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
+        "status": "COMPLETED",
         "days_elapsed": 7,
         "mfe_pct": 16.98,
         "mae_pct": -5.0,
@@ -1392,13 +1393,20 @@
           "d10": null
         },
         "sl_settled": false,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.0,
         "tp1_price": 17820,
-        "trailing_armed": false,
+        "trailing_armed": true,
         "trail_confirmed_high": 18951,
-        "trail_stop_price": 15210
+        "trail_stop_price": 17050,
+        "tp1_alerted": true,
+        "close_type": "TRAILING_100_PROFIT",
+        "exit_price": 17000,
+        "realized_pct": 4.59,
+        "realized_r": 0.75,
+        "closed_at_kst": "2026-12-17 11:18 KST",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
@@ -2141,7 +2149,7 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
+        "status": "COMPLETED",
         "days_elapsed": 4,
         "mfe_pct": 15.91,
         "mae_pct": -2.51,
@@ -2161,13 +2169,20 @@
           "d10": null
         },
         "sl_settled": false,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.48,
         "tp1_price": 9200,
-        "trailing_armed": false,
+        "trailing_armed": true,
         "trail_confirmed_high": 9690,
-        "trail_stop_price": 7870
+        "trail_stop_price": 8670,
+        "tp1_alerted": true,
+        "close_type": "TRAILING_100_PROFIT",
+        "exit_price": 8390,
+        "realized_pct": 0.01,
+        "realized_r": 0.0,
+        "closed_at_kst": "2026-12-17 11:18 KST",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
