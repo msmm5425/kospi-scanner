@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-17 09:12:21 KST",
+  "updated_at": "2026-12-17 09:15:59 KST",
   "signals": [
     {
       "signal_id": "20261130_002900_B",
@@ -1460,7 +1460,7 @@
         "trailing_callback_pct": 11.28,
         "tp1_price": 43400,
         "trailing_armed": false,
-        "trail_confirmed_high": 42550,
+        "trail_confirmed_high": 42551,
         "trail_stop_price": 37200
       },
       "error_tags": []
@@ -2176,7 +2176,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.86,
-        "mae_pct": -0.34,
+        "mae_pct": -0.86,
         "max_r_multiple": 0.16,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -2195,6 +2195,125 @@
         "trailing_armed": false,
         "trail_confirmed_high": 58801,
         "trail_stop_price": 55100
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261217_067280_A",
+      "signal_date": "2026-12-17",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "REGULAR",
+      "code": "067280",
+      "name": "멀티캠퍼스",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·TTM 스퀴즈 발사)",
+      "entry_price": 31500,
+      "max_entry_price": 32400,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "09:14 KST",
+        "regular_ref_date": "2026-12-17",
+        "regular_entry_price": 31500,
+        "max_entry_price": 32400,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 30500,
+        "risk_pct": 3.17,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 9.35,
+        "is_blue_sky": true,
+        "max_entry_price": 32400,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 34000,
+            "pct": 7.9,
+            "r_mult": 2.5
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 36100,
+            "pct": 14.6,
+            "r_mult": 4.6
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 38850,
+            "pct": 23.3,
+            "r_mult": 7.35
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "chg_pct": 8.81,
+        "marcap_uk": 1872.9,
+        "trading_val_uk": 11.6,
+        "turn_mc_pct": 0.62,
+        "turnover_override_used": false,
+        "atr14_pct": 2.91,
+        "rs_20d_diff": 5.38,
+        "rs_60d_diff": 46.42,
+        "vol_ratio_20d": 362.9,
+        "upper_wick_ratio": 0.167,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 2.3,
+        "ppo_1w": 4.25,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지",
+        "orderflow_state": "SMART_MONEY_LED",
+        "orderflow_badge": "🟢수급주도",
+        "exec_strength": 202.8,
+        "program_net_qty": 8926,
+        "frgn_intraday_qty": 0,
+        "intraday_buy_vol_pct": 70.9,
+        "box_stealth_tags": [
+          "횡보 속 스텔스 매집"
+        ],
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": false,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -4966,
+        "orgn_3d": 9587,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.63,
+        "mae_pct": -0.16,
+        "max_r_multiple": 0.2,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 34000,
+        "trailing_armed": false,
+        "trail_confirmed_high": 31700,
+        "trail_stop_price": 30500
       },
       "error_tags": []
     }
