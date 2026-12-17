@@ -223,7 +223,7 @@ def _extract_standard_features(
     if code in sector_sync_codes:
         tags.append("SECTOR_SYNC")
 
-    # D-1 시점 + 실제 돌파 발사일(당일) 양쪽 R:R 기하학을 검증해 GAP_BREAKAWAY·돌파 패턴의 승격 누락 방지
+    # D-1 시점 + 돌파 종가 + 장중 점화(+5% 구간) 3단 R:R 기하학 검증 (상한가/급등 마감 종가의 손절폭 왜곡 방지)
     pre_low_5 = float(pre_df.tail(5)["low"].min())
     rr_pre = evaluate_rr_geometry(
         df=pre_df,
@@ -232,6 +232,7 @@ def _extract_standard_features(
         track="TRACK_A_VCP",
     )
 
+    today_open = float(today["open"])
     today_close = float(today["close"])
     today_low = float(today["low"])
     today_atr = float(today["atr14"]) if pd.notna(today.get("atr14")) and float(today["atr14"]) > 0 else (today_close * 0.03)
@@ -251,8 +252,31 @@ def _extract_standard_features(
         invalidation_raw=launch_inval,
         track="TRACK_D",
     )
-    rr_viable = bool(rr_pre["passed"] or rr_launch["passed"])
-    best_rr = max(float(rr_pre["projected_rr"]), float(rr_launch["projected_rr"]))
+
+    rr_ign_passed = False
+    rr_ign_val = 0.0
+    today_chg_pct = ((today_close - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
+    if today_chg_pct >= 8.0 and today_close > today_open > 0:
+        ign_raw = (
+            max(today_open * 1.015, prev_c * 1.05)
+            if "GAP_BREAKAWAY" in tags
+            else max(today_open * 1.02, prev_c * 1.055)
+        )
+        ign_price = min(today_close, max(today_low * 1.01, ign_raw))
+        max_ign_risk = min(0.052, (settings.track_a_max_risk_pct / 100.0) * 0.88)
+        ign_inval = max(ign_price * (1.0 - max_ign_risk), min(today_low, ign_price - today_atr))
+        if ign_price > ign_inval > 0:
+            rr_ign = evaluate_rr_geometry(
+                df=df_ind,
+                entry_price=ign_price,
+                invalidation_raw=ign_inval,
+                track="TRACK_D",
+            )
+            rr_ign_passed = bool(rr_ign["passed"])
+            rr_ign_val = float(rr_ign["projected_rr"])
+
+    rr_viable = bool(rr_pre["passed"] or rr_launch["passed"] or rr_ign_passed)
+    best_rr = max(float(rr_pre["projected_rr"]), float(rr_launch["projected_rr"]), rr_ign_val)
     return tags, {
         "rr_viable_1to3": rr_viable,
         "pre_entry_rr": round(best_rr, 2),

@@ -514,13 +514,35 @@ def _update_track_d_promotions(
 
         meta = counts.get(pat) or {"count": 0, "rr_viable": 0}
         viable_rate = (meta["rr_viable"] / meta["count"]) if meta["count"] > 0 else 0.0
-        if meta["count"] >= 4 and meta["rr_viable"] >= 3 and viable_rate >= 0.60:
+
+        # 과거(워크포워드+실전) 완료 표본으로 독성 정형 패턴의 맹목 승격을 사전 차단
+        all_pat_comp = [
+            s
+            for s in signals
+            if str(s.get("track", "")).upper() == f"TRACK_D_{pat}"
+            and (s.get("tracking") or {}).get("status") == "COMPLETED"
+        ]
+        pat_hist_exp = compute_expectancy_metrics(all_pat_comp) if all_pat_comp else None
+        hist_toxic = bool(
+            pat_hist_exp is not None
+            and pat_hist_exp["count"] >= 8
+            and pat_hist_exp["expectancy_r"] <= -0.30
+            and pat_hist_exp["hit_3r_rate"] < 15.0
+        )
+        strict_promo = meta["count"] >= 4 and meta["rr_viable"] >= 3 and viable_rate >= 0.60
+        volume_promo = (
+            meta["count"] >= 10
+            and meta["rr_viable"] >= 6
+            and viable_rate >= 0.30
+            and (pat_hist_exp is None or pat_hist_exp["count"] < 4 or pat_hist_exp["expectancy_r"] >= 0.0)
+        )
+        if (strict_promo or volume_promo) and not hist_toxic:
             next_promoted.append(pat)
             if pat not in prev_promoted:
                 adjustments.append(
                     f"Track D [{pat}] 자동 실전 승격 ({meta['count']}회 포착, 1:3 R:R 비율 {viable_rate * 100:.0f}%)"
                 )
-        elif pat in prev_promoted and meta["count"] >= 2:
+        elif pat in prev_promoted and meta["count"] >= 2 and not hist_toxic:
             next_promoted.append(pat)
 
     profile["promoted_track_d_patterns"] = next_promoted
@@ -1131,46 +1153,53 @@ def _update_phase4_policy(
 def _compute_readiness_scorecard(
     profile: dict[str, Any],
     expectancy: dict[str, Any],
+    live_expectancy: dict[str, Any],
     sample_counts: dict[str, Any],
     learning_days: int,
 ) -> dict[str, Any]:
-    """1월 1일 실전 완성도(0~100점) 및 미충족 마일스톤을 정직하게 산출한다."""
+    """1월 1일 실전 완성도(0~100점) 및 미충족 마일스톤을 정직하게 산출한다 (부풀림 금지)."""
     live_comp = int(sample_counts.get("live_completed") or 0)
     boot_comp = int(sample_counts.get("bootstrap_completed") or 0)
     eff_comp = int(sample_counts.get("effective_completed") or 0)
 
-    # 1) 표본 깊이 (25점)
-    s_samples = min(25.0, live_comp * 1.25 + min(10.0, boot_comp * 0.25))
+    # 1) 표본 깊이 (25점: 실전 완료 15건 만점 + 무누수 워크포워드 완료 50건 만점)
+    s_samples = min(15.0, live_comp * 1.0) + min(10.0, boot_comp * 0.20)
 
-    # 2) TOP20 DNA & 패턴 커버리지 (20점)
+    # 2) TOP20 DNA & 정형 패턴 커버리지 (20점)
     dna = profile.get("dynamic_dna_formula") or {}
     dna_n = int(dna.get("sample_count") or 0)
     promo_d = profile.get("promoted_track_d_patterns") or []
-    s_dna = min(10.0, dna_n / 10.0) + (5.0 if dna.get("enabled") else 0.0) + (5.0 if promo_d else 0.0)
+    s_dna = min(10.0, dna_n / 15.0) + (5.0 if dna.get("enabled") else 0.0) + (5.0 if promo_d else 0.0)
 
-    # 3) 실현 기대값 품질 (20점)
-    exp_r = float(expectancy.get("expectancy_r") or 0.0)
-    if eff_comp < 5:
-        s_exp = 0.0
-    elif exp_r >= 0.50:
-        s_exp = 20.0
-    elif exp_r >= 0.20:
-        s_exp = 14.0 + ((exp_r - 0.20) / 0.30) * 6.0
-    elif exp_r >= 0.0:
-        s_exp = 8.0 + (exp_r / 0.20) * 6.0
-    else:
-        s_exp = max(0.0, 6.0 + exp_r * 10.0)
+    # 3) 실현 기대값 품질 (20점: 유효 코호트 + 실전 5건 이상 양의 기대값 균형 반영)
+    def _score_exp(exp_val: float, n_cnt: int) -> float:
+        if n_cnt < 5:
+            return 0.0
+        if exp_val >= 0.50:
+            return 20.0
+        if exp_val >= 0.20:
+            return 14.0 + ((exp_val - 0.20) / 0.30) * 6.0
+        if exp_val >= 0.0:
+            return 8.0 + (exp_val / 0.20) * 6.0
+        return max(0.0, 6.0 + exp_val * 10.0)
 
-    # 4) Walk-Forward Out-of-Sample 검증 (20점)
+    s_exp_eff = _score_exp(float(expectancy.get("expectancy_r") or 0.0), eff_comp)
+    s_exp_live = _score_exp(float(live_expectancy.get("expectancy_r") or 0.0), live_comp)
+    s_exp = max(s_exp_eff, round((s_exp_eff + s_exp_live) / 2.0, 1)) if live_comp >= 5 else s_exp_eff
+
+    # 4) Walk-Forward Out-of-Sample 검증 (20점: 표본 충분 + OOS 양의 기대값/개선 통과 필수)
     wf = profile.get("walkforward_validation") or {}
     oos_trades = int(wf.get("oos_trades") or 0)
     oos_exp = float(((wf.get("calibrated_oos") or {}).get("expectancy_r")) or 0.0)
-    if wf.get("oos_improved") and oos_trades >= 10:
+    base_oos_exp = float(((wf.get("baseline_oos") or {}).get("expectancy_r")) or 0.0)
+    if wf.get("oos_improved") and oos_trades >= 10 and oos_exp > 0.0:
         s_wf = 20.0
-    elif wf.get("run_date") and oos_trades >= 8 and oos_exp > 0.0:
-        s_wf = 14.0
-    elif wf.get("run_date") and oos_trades >= 5:
-        s_wf = 9.0
+    elif wf.get("oos_improved") and oos_trades >= 5 and oos_exp > 0.0:
+        s_wf = 16.0
+    elif wf.get("run_date") and oos_trades >= 8 and oos_exp > 0.15:
+        s_wf = 15.0
+    elif wf.get("run_date") and oos_trades >= 5 and oos_exp >= base_oos_exp and oos_exp >= 0.0:
+        s_wf = 11.0
     elif wf.get("run_date"):
         s_wf = 5.0
     else:
@@ -1180,8 +1209,9 @@ def _compute_readiness_scorecard(
     p4 = profile.get("phase4_policy") or {}
     aut = profile.get("autopsy_summary") or {}
     aut_tot = sum(int(aut.get(k) or 0) for k in ("toxic_breakout", "early_entry", "neutral_chop"))
+    real_sup_n = int(wf.get("real_supply_stocks") or 0)
     s_exec = (
-        (5.0 if aut_tot > 0 or live_comp >= 5 else 2.0)
+        (5.0 if (aut_tot > 0 or live_comp >= 5) and real_sup_n >= 100 else (3.5 if aut_tot > 0 or live_comp >= 5 else 2.0))
         + (5.0 if p4.get("phase4_active") else (3.0 if wf.get("oos_improved") else 0.0))
         + (5.0 if learning_days >= 14 else round(learning_days / 14.0 * 5.0, 1))
     )
@@ -1198,9 +1228,9 @@ def _compute_readiness_scorecard(
 
     milestones: list[str] = []
     if not wf.get("run_date"):
-        milestones.append("90일 Walk-Forward OOS 검증 1회 실행")
-    elif not wf.get("oos_improved"):
-        milestones.append("Walk-Forward OOS 기대값 플러스 개선 검증")
+        milestones.append("100일 Walk-Forward OOS 검증 실행")
+    elif not (wf.get("oos_improved") and oos_trades >= 10):
+        milestones.append(f"Walk-Forward OOS 검증 표본·개선 확보(현재 {oos_trades}건)")
     if live_comp < 15:
         milestones.append(f"실전 완료 표본 {live_comp}/15건 추가 축적")
     if not p4.get("phase4_active"):
@@ -1355,6 +1385,7 @@ def run_auto_learning(
     readiness = _compute_readiness_scorecard(
         profile=profile,
         expectancy=expectancy,
+        live_expectancy=live_expectancy,
         sample_counts=sample_counts,
         learning_days=learning_days,
     )

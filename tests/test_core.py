@@ -3585,3 +3585,98 @@ def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
     wk_msg = format_weekly_report_message(build_weekly_report(storage=store_adv, as_of_date="2026-12-16"))
     assert "실현 기대값" in wk_msg and "실전 완성도 스코어" in wk_msg
 
+    # 7. 중소형 계층 균형 샘플링 + 상한가 급등주 장중 점화(+5%) R:R + 기대값 교차 Track D 승격/독성차단 검증
+    from engines.walkforward_calibrator import _select_stratified_universe
+
+    fake_uni = []
+    for idx_u in range(80):
+        mkt_u = "KOSPI" if idx_u < 40 else "KOSDAQ"
+        # 각 시장에 소형·중형·대형·초대형 고르게 배치하되 초대형주 거래대금을 압도적으로 크게 설정
+        bucket_mod = idx_u % 4
+        if bucket_mod == 0:
+            mc_u, tv_u = 180_000_000_000, 3_000_000_000.0
+        elif bucket_mod == 1:
+            mc_u, tv_u = 600_000_000_000, 8_000_000_000.0
+        elif bucket_mod == 2:
+            mc_u, tv_u = 2_000_000_000_000, 20_000_000_000.0
+        else:
+            mc_u, tv_u = 10_000_000_000_000, 500_000_000_000.0
+        fake_uni.append({"code": f"{700000 + idx_u:06d}", "name": f"종목{idx_u}", "market": mkt_u, "marcap": mc_u, "trading_val": tv_u})
+    strat_20 = _select_stratified_universe(fake_uni, max_stocks=20)
+    assert len(strat_20) == 20
+    assert sum(1 for x in strat_20 if x["market"] == "KOSDAQ") == 10
+    assert sum(1 for x in strat_20 if x["marcap"] < 1_000_000_000_000) >= 12  # 중소형주(소형+중형) 60%+ 보장
+
+    # 상한가(+26%) 급등 마감 캔들: 종가 기준은 손절폭 과다(>15%)지만 장중 점화(+5%) 시점 블루스카이 R:R 통과 확인
+    surge_rows = list(gap_rows[:-1])
+    prev_s_c = float(surge_rows[-1]["close"])
+    surge_rows.append(
+        {
+            "date": dates_g[-1],
+            "open": round_to_tick(prev_s_c * 1.04),
+            "high": round_to_tick(prev_s_c * 1.28),
+            "low": round_to_tick(prev_s_c * 1.02),
+            "close": round_to_tick(prev_s_c * 1.26),
+            "volume": 450_000.0,
+            "amount": float(prev_s_c * 1.26 * 450_000.0),
+        }
+    )
+    tags_s, rr_meta_s = _extract_standard_features(
+        code="123451",
+        df_full=pd.DataFrame(surge_rows),
+        supply_d1={"orgn_series": [100] * 5},
+        sector_sync_codes=set(),
+    )
+    assert "GAP_BREAKAWAY" in tags_s and rr_meta_s["rr_viable_1to3"] is True
+
+    # 상단 저항(+6%)이 막고 있는 상한가 캔들은 점화 R:R도 False로 정직하게 차단 확인
+    blocked_surge = pd.DataFrame(surge_rows).copy()
+    blocked_surge.loc[len(blocked_surge) - 25, "high"] = round_to_tick(prev_s_c * 1.11)
+    blocked_surge.loc[len(blocked_surge) - 25, "volume"] = 500_000.0
+    _tags_sb, rr_meta_sb = _extract_standard_features(
+        code="123452",
+        df_full=blocked_surge,
+        supply_d1={"orgn_series": [100] * 5},
+        sector_sync_codes=set(),
+    )
+    assert rr_meta_sb["rr_viable_1to3"] is False
+
+    # 고빈도 Track D 패턴 승격(12회 중 6회 R:R 가능=50% >= 30%) + 과거 독성 기대값(-0.30R 이하) 패턴 차단 확인
+    store_td_vol = StorageRepo(data_dir=tmp_path / "td_vol")
+    store_td_vol.append_pattern_entries(
+        [
+            {
+                "date": f"2026-12-{(k % 15) + 1:02d}",
+                "code": f"7500{k:02d}",
+                "name": f"매집{k}",
+                "chg_pct": 18.0,
+                "tags": ["UPPER_SHADOW_ABSORB", "BB_EXTREME_SQUEEZE"],
+                "rr_viable_1to3": k < 6,
+                "pre_entry_rr": 3.5 if k < 6 else 1.2,
+            }
+            for k in range(12)
+        ]
+    )
+    # BB_EXTREME_SQUEEZE에는 과거 워크포워드 손실 9건(E[R] <= -1.0) 주입 -> 승격 차단, UPPER_SHADOW_ABSORB만 승격
+    for m in range(9):
+        store_td_vol.upsert_signal(
+            {
+                "signal_id": f"20261110_{760000 + m}_D",
+                "signal_date": "2026-11-10",
+                "origin": "BOOTSTRAP",
+                "market": "KOSPI",
+                "code": f"{760000 + m}",
+                "name": f"독성BB{m}",
+                "track": "TRACK_D_BB_EXTREME_SQUEEZE",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.5},
+                "snapshot": {"market": "KOSPI", "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": True, "hit_10pct": False, "hit_3r": False, "realized_pct": -5.35, "realized_r": -1.07},
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    res_td_vol = run_auto_learning(storage=store_td_vol, as_of_date="2026-12-16")
+    assert "UPPER_SHADOW_ABSORB" in res_td_vol["promoted_track_d_patterns"]
+    assert "BB_EXTREME_SQUEEZE" not in res_td_vol["promoted_track_d_patterns"]
+
+

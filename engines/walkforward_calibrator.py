@@ -1,22 +1,30 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import copy
 from datetime import datetime
 import logging
 from pathlib import Path
 import tempfile
+import threading
 from typing import Any
 
 import pandas as pd
+import requests
+from requests.adapters import HTTPAdapter
 
 from config.settings import KST, settings
-from engines.auto_learner import compute_expectancy_metrics, run_auto_learning
+from engines.auto_learner import (
+    _update_dynamic_dna_formula,
+    compute_expectancy_metrics,
+    run_auto_learning,
+)
 from engines.bootstrap_learner import _WalkForwardSliceProvider
 from engines.error_log import update_error_logs
 from engines.scanner import run_scan
 from engines.top20_analyzer import analyze_top20
 from providers.base import MarketDataProvider, get_market_index_ohlcv
-from providers.naver_fallback import fetch_naver_historical_supply
+from providers.naver_fallback import fetch_naver_fchart_ohlcv, fetch_naver_historical_supply
 from storage.repo import StorageRepo, repo as default_repo
 
 logger = logging.getLogger(__name__)
@@ -24,9 +32,9 @@ logger = logging.getLogger(__name__)
 
 def _select_stratified_universe(
     universe: list[dict[str, Any]],
-    max_stocks: int = 180,
+    max_stocks: int = 450,
 ) -> list[dict[str, Any]]:
-    """KOSPI 초대형주 편중을 막고 KOSPI·KOSDAQ 중/대형 주도주를 균형 있게 표본 추출한다."""
+    """KOSPI·KOSDAQ × 4개 시총 티어(소형40/중형35/대형20/초대형5)를 회전율·거래대금 기준으로 균형 추출한다."""
     limit = max(10, int(max_stocks))
     if len(universe) <= limit:
         return list(universe)
@@ -35,48 +43,76 @@ def _select_stratified_universe(
     kosdaq = [u for u in universe if str(u.get("market") or "KOSPI").upper() == "KOSDAQ"]
 
     if not kosdaq or not settings.include_kosdaq:
-        return kospi[:limit]
-    if not kospi:
-        return kosdaq[:limit]
+        market_groups = [(kospi, limit)]
+    elif not kospi:
+        market_groups = [(kosdaq, limit)]
+    else:
+        kq_quota = min(len(kosdaq), max(1, limit // 2))
+        kp_quota = min(len(kospi), limit - kq_quota)
+        if kp_quota + kq_quota < limit:
+            rem = limit - (kp_quota + kq_quota)
+            if len(kospi) > kp_quota:
+                kp_quota = min(len(kospi), kp_quota + rem)
+            elif len(kosdaq) > kq_quota:
+                kq_quota = min(len(kosdaq), kq_quota + rem)
+        market_groups = [(kospi, kp_quota), (kosdaq, kq_quota)]
 
-    # KOSPI 55% + KOSDAQ 45% 균형 추출 (각 시장 내 거래대금 상위 우선 + 중형주 대표 포함)
-    kq_quota = min(len(kosdaq), max(1, int(round(limit * 0.45))))
-    kp_quota = min(len(kospi), limit - kq_quota)
-    if kp_quota + kq_quota < limit:
-        rem = limit - (kp_quota + kq_quota)
-        if len(kospi) > kp_quota:
-            kp_quota = min(len(kospi), kp_quota + rem)
-        elif len(kosdaq) > kq_quota:
-            kq_quota = min(len(kosdaq), kq_quota + rem)
+    def _activity_score(item: dict[str, Any]) -> float:
+        tval = float(item.get("trading_val") or 0.0)
+        mc = float(item.get("marcap") or 0.0)
+        turn_pct = (tval / mc * 100.0) if (tval > 0 and mc > 0) else 0.0
+        # 거래대금과 시총회전율을 결합해 실제 스윙 변동성이 살아 있는 활성 주도주 우선 추출 (사후편향 0%)
+        return tval * (1.0 + min(3.0, turn_pct))
 
-    def _pick_tier_balanced(items: list[dict[str, Any]], quota: int) -> list[dict[str, Any]]:
+    def _pick_by_cap_tiers(items: list[dict[str, Any]], quota: int) -> list[dict[str, Any]]:
         if len(items) <= quota:
             return list(items)
-        # 상위 유동성 70% + 중형주(<3조) 유동성 30% 조합으로 실전 스윙 유니버스 재현
-        top_n = int(round(quota * 0.70))
-        picked = list(items[:top_n])
-        seen = {str(x["code"]).zfill(6) for x in picked}
-        mid_pool = [
-            x
-            for x in items[top_n:]
-            if str(x["code"]).zfill(6) not in seen and float(x.get("marcap") or 0.0) <= 3_000_000_000_000
-        ]
-        for x in mid_pool:
-            if len(picked) >= quota:
-                break
-            picked.append(x)
-            seen.add(str(x["code"]).zfill(6))
-        for x in items[top_n:]:
-            if len(picked) >= quota:
-                break
-            c = str(x["code"]).zfill(6)
-            if c not in seen:
-                picked.append(x)
-                seen.add(c)
+        tiers: dict[str, list[dict[str, Any]]] = {
+            "SMALL": [],  # < 3,000억
+            "MID": [],    # 3,000억 ~ 1조
+            "LARGE": [],  # 1조 ~ 3조
+            "MEGA": [],   # 3조+
+        }
+        for x in items:
+            mc = float(x.get("marcap") or 0.0)
+            if mc < 300_000_000_000:
+                tiers["SMALL"].append(x)
+            elif mc < 1_000_000_000_000:
+                tiers["MID"].append(x)
+            elif mc < 3_000_000_000_000:
+                tiers["LARGE"].append(x)
+            else:
+                tiers["MEGA"].append(x)
+        for bucket in tiers.values():
+            bucket.sort(key=_activity_score, reverse=True)
+
+        weights = (("SMALL", 0.40), ("MID", 0.35), ("LARGE", 0.20), ("MEGA", 0.05))
+        picked: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for t_name, ratio in weights:
+            t_q = max(1, int(round(quota * ratio)))
+            for x in tiers[t_name][:t_q]:
+                if len(picked) >= quota:
+                    break
+                c = str(x["code"]).zfill(6)
+                if c not in seen:
+                    picked.append(x)
+                    seen.add(c)
+        if len(picked) < quota:
+            remainder = sorted(items, key=_activity_score, reverse=True)
+            for x in remainder:
+                if len(picked) >= quota:
+                    break
+                c = str(x["code"]).zfill(6)
+                if c not in seen:
+                    picked.append(x)
+                    seen.add(c)
         return picked
 
-    merged = _pick_tier_balanced(kospi, kp_quota) + _pick_tier_balanced(kosdaq, kq_quota)
-    merged.sort(key=lambda x: float(x.get("trading_val") or 0.0), reverse=True)
+    merged: list[dict[str, Any]] = []
+    for grp, q in market_groups:
+        merged.extend(_pick_by_cap_tiers(grp, q))
+    merged.sort(key=_activity_score, reverse=True)
     return merged[:limit]
 
 
@@ -86,9 +122,15 @@ def _replay_dates_window(
     dates: list[str],
     learning_profile_override: dict[str, Any] | None = None,
     run_top20: bool = True,
+    rolling_dna_only: bool = False,
 ) -> int:
-    """지정 거래일 구간을 하루씩 Zero-Lookahead 워크포워드로 리플레이한다."""
+    """지정 거래일 구간을 하루씩 Zero-Lookahead 워크포워드로 리플레이한다.
+
+    rolling_dna_only=True 이면 당일 스캔 직후 과거 TOP20 패턴으로 기본 양의 DNA 공식만 무누수 갱신해
+    실전 Baseline(자동학습 가드·대조DNA·Phase4 미적용 상태)을 공정하게 재현한다.
+    """
     created = 0
+    active_prof = copy.deepcopy(learning_profile_override) if learning_profile_override is not None else store.load_learning_profile()
     for dt_str in dates:
         slicer.set_date(dt_str)
         dt_obj = datetime.strptime(dt_str, "%Y-%m-%d").replace(hour=14, minute=30, tzinfo=KST)
@@ -100,23 +142,52 @@ def _replay_dates_window(
             min_trading_val_override=None,
             send_notifications=False,
             origin="BOOTSTRAP",
-            learning_profile_override=learning_profile_override,
+            learning_profile_override=active_prof,
         )
         created += int(scan_res["stats"]["new_signals_saved"])
         update_error_logs(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
         if run_top20:
             analyze_top20(provider=slicer, storage=store, as_of_date=dt_str, dry_run=False)
+            if rolling_dna_only:
+                # 다음 거래일부터 적용할 기본 TOP20 양의 DNA 공식만 무누수 갱신 (가드·대조컷·파라미터 보정 없음)
+                pat_list = store.load_pattern_doc().get("patterns") or []
+                _update_dynamic_dna_formula(
+                    patterns=pat_list,
+                    profile=active_prof,
+                    as_of_date=dt_str,
+                    adjustments=[],
+                    completed_signals=None,
+                )
     if dates:
         slicer.set_date(dates[-1])
         update_error_logs(provider=slicer, storage=store, as_of_date=dates[-1], dry_run=False)
     return created
 
 
+def _reset_signal_for_train_cutoff(sig: dict[str, Any]) -> dict[str, Any]:
+    """Train 종료일 이후 가격 경로가 절대 누수되지 않도록 시그널 추적 상태를 초기 ACTIVE로 되돌린다."""
+    cloned = copy.deepcopy(sig)
+    cloned["tracking"] = {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": False,
+        "hit_20pct": False,
+        "hit_30pct": False,
+        "hit_3r": False,
+        "closes": {"d1": None, "d3": None, "d5": None, "d7": None, "d10": None},
+    }
+    cloned["error_tags"] = []
+    return cloned
+
+
 def run_walkforward_calibration(
     provider: MarketDataProvider,
     storage: StorageRepo | None = None,
     lookback_days: int = 100,
-    max_stocks: int = 180,
+    max_stocks: int = 450,
     train_ratio: float = 0.60,
     purge_gap_days: int = 10,
     dry_run: bool = False,
@@ -125,14 +196,15 @@ def run_walkforward_calibration(
 ) -> dict[str, Any]:
     """무누수(Zero-Lookahead) Purged Train/OOS 워크포워드 백테스트 검증 및 안전 보정 엔진.
 
-    1) 과거 lookback_days 거래일을 기준(Baseline) 전략으로 전수 리플레이
-    2) Train 구간(선행 65%) 종결 시점까지만 사용해 AutoLearner 보정 파라미터 학습 (미래 누수 0%)
-    3) Purge Gap(10거래일) 이후 OOS 구간에 학습 파라미터를 동결 적용해 Baseline vs Calibrated 기대값(E[R])·PF 비교
-    4) OOS 과적합 검증을 통과한 경우에만 실전 학습 프로필에 반영 (LIVE 시그널 100% 무손실 보존)
+    1) KOSPI·KOSDAQ 중소형 스윙주 중심 최대 max_stocks 종목을 Naver fchart + 실수급으로 고속 프리페치
+    2) Baseline 전 구간을 무누수 롤링 기본 DNA(가드·대조컷·Phase4 없음)로 리플레이
+    3) Train 구간(선행 60%) 종결 시점까지만 추적 재평가 후 AutoLearner 보정 파라미터 학습 (미래 누수 0%)
+    4) Purge Gap(10거래일) 이후 OOS 구간에 학습 프로필을 동결 적용해 Baseline vs Calibrated 기대값(E[R])·PF 비교
+    5) OOS 과적합 검증을 통과한 경우에만 실전 학습 프로필에 반영 (LIVE 시그널 100% 무손실 보존)
     """
     store = storage or default_repo
     eff_lookback = max(20, int(lookback_days))
-    need_bars = max(220, settings.ohlcv_bars + eff_lookback + 20)
+    need_bars = max(240, settings.ohlcv_bars + eff_lookback + 20)
 
     index_df = get_market_index_ohlcv(provider, bars=need_bars, market="KOSPI")
     kosdaq_index_df = (
@@ -171,18 +243,45 @@ def run_walkforward_calibration(
     static_supply_cache: dict[str, dict[str, Any]] = {}
     is_mock = str(getattr(provider, "provider_name", "")).lower() in {"mock", "bootstrap_slice"}
 
+    tls = threading.local()
+
+    def _thread_session() -> requests.Session:
+        sess = getattr(tls, "session", None)
+        if sess is None:
+            sess = requests.Session()
+            adapter = HTTPAdapter(pool_connections=8, pool_maxsize=8)
+            sess.mount("https://", adapter)
+            sess.mount("http://", adapter)
+            tls.session = sess
+        return sess
+
     def _prefetch_one(item: dict[str, Any]) -> tuple[str, pd.DataFrame | None, dict[str, tuple[int, int]] | None]:
         code = str(item["code"]).zfill(6)
         df = None
+        if is_mock:
+            try:
+                df = provider.get_daily_ohlcv(code, bars=need_bars)
+            except Exception as exc:
+                logger.debug("walkforward mock ohlcv %s skipped: %s", code, exc)
+            return code, df, None
+
+        sess = _thread_session()
+        # 실전 KIS 스캐너 API 할당량 경합 방지를 위해 Naver fchart 1회 호출(수정일봉 300봉) 우선, 실패 시 KIS 폴백
         try:
-            df = provider.get_daily_ohlcv(code, bars=need_bars)
-        except Exception as exc:
-            logger.debug("walkforward ohlcv prefetch %s skipped: %s", code, exc)
+            df = fetch_naver_fchart_ohlcv(code, bars=need_bars, session=sess)
+        except Exception:
+            df = None
+        if df is None or len(df) < 70:
+            try:
+                df = provider.get_daily_ohlcv(code, bars=need_bars)
+            except Exception as exc:
+                logger.debug("walkforward ohlcv prefetch %s skipped: %s", code, exc)
+
         hist_sup: dict[str, tuple[int, int]] | None = None
-        if df is not None and len(df) >= 70 and fetch_historical_supply and not is_mock:
+        if df is not None and len(df) >= 70 and fetch_historical_supply:
             try:
                 pages = max(3, min(7, (eff_lookback // 18) + 2))
-                hist_sup = fetch_naver_historical_supply(code, max_pages=pages)
+                hist_sup = fetch_naver_historical_supply(code, max_pages=pages, session=sess)
             except Exception as exc:
                 logger.debug("walkforward supply prefetch %s skipped: %s", code, exc)
         return code, df, hist_sup
@@ -190,7 +289,7 @@ def run_walkforward_calibration(
     if is_mock or len(universe) <= 4:
         prefetched = [_prefetch_one(u) for u in universe]
     else:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=6) as pool:
             prefetched = list(pool.map(_prefetch_one, universe))
 
     real_supply_stocks = 0
@@ -225,7 +324,7 @@ def run_walkforward_calibration(
         train_store = StorageRepo(data_dir=tmp_root / "train")
         oos_store = StorageRepo(data_dir=tmp_root / "oos")
 
-        # 1) Baseline 전 구간 리플레이 (기본 프로필, 학습 보정 미적용)
+        # 1) Baseline 전 구간 리플레이 (무누수 롤링 기본 DNA만 적용, 가드·대조컷·Phase4·보정 파라미터 없음)
         base_profile = base_store.load_learning_profile()
         _replay_dates_window(
             slicer=slicer,
@@ -233,29 +332,42 @@ def run_walkforward_calibration(
             dates=replay_dates,
             learning_profile_override=base_profile,
             run_top20=True,
+            rolling_dna_only=True,
         )
         base_signals = base_store.get_signals()
         base_patterns = base_store.load_pattern_doc().get("patterns") or []
         base_top20_hist = base_store.load_top20_doc().get("history") or []
 
-        # 2) Train 구간(<= train_end_date) 무누수 전용 학습 (OOS 미래 정보 0% 차단)
-        _replay_dates_window(
-            slicer=slicer,
-            store=train_store,
-            dates=train_dates,
-            learning_profile_override=train_store.load_learning_profile(),
-            run_top20=True,
-        )
+        # 2) Train 구간(<= train_end_date) 무누수 재구성 및 AutoLearner 학습 (미래 바/TOP20 0% 누수)
+        train_sigs_reset = [
+            _reset_signal_for_train_cutoff(s)
+            for s in base_signals
+            if str(s.get("signal_date") or "") <= train_end_date
+        ]
+        train_sig_doc = train_store.load_signals_doc()
+        train_sig_doc["signals"] = train_sigs_reset
+        train_store.save_signals_doc(train_sig_doc)
+
+        for day_rec in base_top20_hist:
+            if str(day_rec.get("date") or "") <= train_end_date:
+                train_store.upsert_top20_day(day_rec)
+        train_pats = [p for p in base_patterns if str(p.get("date") or "") <= train_end_date]
+        if train_pats:
+            train_store.append_pattern_entries(train_pats)
+
+        slicer.set_date(train_end_date)
+        update_error_logs(provider=slicer, storage=train_store, as_of_date=train_end_date, dry_run=False)
         train_learn = run_auto_learning(storage=train_store, as_of_date=train_end_date, dry_run=False)
         calibrated_profile = train_store.load_learning_profile()
 
-        # 3) OOS 구간(>= oos_start_date)에 Train 학습 프로필 동결 적용해 성과 비교
+        # 3) OOS 구간(>= oos_start_date)에 Train 학습 프로필 동결 적용해 Baseline vs Calibrated 공정 대결
         _replay_dates_window(
             slicer=slicer,
             store=oos_store,
             dates=oos_dates,
             learning_profile_override=calibrated_profile,
             run_top20=False,
+            rolling_dna_only=False,
         )
 
         # 코호트별 완료 시그널 집계
@@ -319,6 +431,7 @@ def run_walkforward_calibration(
                 "optimal_trailing_callback_pct"
             ),
             "train_learned_guards_count": len(calibrated_profile.get("learned_guards") or {}),
+            "train_promoted_track_d": list(calibrated_profile.get("promoted_track_d_patterns") or []),
         }
 
         final_learning: dict[str, Any] = {}
@@ -348,7 +461,6 @@ def run_walkforward_calibration(
                 wf_completed_all.sort(
                     key=lambda s: (str(s.get("signal_date") or ""), str(s.get("signal_id") or ""))
                 )
-                # 저장소 경량화: 최근 200건의 완료 워크포워드 시그널만 시드
                 seeded_boot = wf_completed_all[-200:]
                 seeded_bootstrap_cnt = len(seeded_boot)
                 merged_sigs = existing_live + seeded_boot

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 import logging
 from datetime import datetime
 from typing import Any
@@ -34,13 +35,32 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         historical_supply_cache: dict[str, dict[str, tuple[int, int]]] | None = None,
     ):
         self._universe_meta = {str(u["code"]).zfill(6): u for u in universe_meta}
-        self._ohlcv = ohlcv_cache
+        self._ohlcv: dict[str, pd.DataFrame] = {}
+        self._dates_by_code: dict[str, list[str]] = {}
+        self._latest_close: dict[str, float] = {}
+        for c, raw_df in ohlcv_cache.items():
+            norm_c = str(c).zfill(6)
+            if raw_df is None or raw_df.empty:
+                continue
+            df_sorted = raw_df.sort_values("date").reset_index(drop=True)
+            self._ohlcv[norm_c] = df_sorted
+            self._dates_by_code[norm_c] = df_sorted["date"].astype(str).tolist()
+            self._latest_close[norm_c] = float(df_sorted["close"].iloc[-1]) if len(df_sorted) else 0.0
+
         self._supply = supply_cache
         self._historical_supply = historical_supply_cache or {}
-        self._index_df = index_df
-        self._kosdaq_index_df = kosdaq_index_df if kosdaq_index_df is not None and not kosdaq_index_df.empty else index_df
+        self._index_df = index_df.sort_values("date").reset_index(drop=True) if index_df is not None and not index_df.empty else index_df
+        self._index_dates = self._index_df["date"].astype(str).tolist() if self._index_df is not None and not self._index_df.empty else []
+        kq_src = kosdaq_index_df if kosdaq_index_df is not None and not kosdaq_index_df.empty else self._index_df
+        self._kosdaq_index_df = kq_src.sort_values("date").reset_index(drop=True) if kq_src is not None and not kq_src.empty else kq_src
+        self._kosdaq_dates = self._kosdaq_index_df["date"].astype(str).tolist() if self._kosdaq_index_df is not None and not self._kosdaq_index_df.empty else []
         self._sector_map = sector_map or {}
         self.current_date: str = ""
+
+    def _slice_end_pos(self, dates: list[str], eff_date: str) -> int:
+        if not eff_date:
+            return len(dates)
+        return bisect_right(dates, eff_date)
 
     def set_date(self, target_date: str) -> None:
         self.current_date = target_date
@@ -51,22 +71,26 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         max_cap: int | None = None,
     ) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
+        eff = self.current_date
         for code, df in self._ohlcv.items():
-            sub = df[df["date"] <= self.current_date]
-            if len(sub) < 2:
+            pos = self._slice_end_pos(self._dates_by_code[code], eff)
+            if pos < 2:
                 continue
-            last = sub.iloc[-1]
-            prev = sub.iloc[-2]
+            last = df.iloc[pos - 1]
+            prev = df.iloc[pos - 2]
             prev_c = float(prev["close"])
             close_p = float(last["close"])
             chg = ((close_p - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
             meta = self._universe_meta.get(code) or {}
+            base_mc = int(meta.get("marcap", 500_000_000_000))
+            lat_c = self._latest_close.get(code, 0.0)
+            hist_mc = int(round(base_mc * (close_p / lat_c))) if (base_mc > 0 and lat_c > 0 and close_p > 0) else base_mc
             out.append(
                 {
                     "code": code,
                     "name": meta.get("name", code),
                     "market": str(meta.get("market") or "KOSPI").upper(),
-                    "marcap": int(meta.get("marcap", 500_000_000_000)),
+                    "marcap": max(1, hist_mc),
                     "trading_val": float(last.get("amount") or (close_p * float(last["volume"]))),
                     "price": close_p,
                     "chg_pct": round(chg, 2),
@@ -80,11 +104,11 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         df = self._ohlcv.get(norm)
         if df is None:
             return {"is_safe": False, "reject_reason": "데이터 없음", "price": 0.0, "chg_pct": 0.0, "trading_val": 0.0}
-        sub = df[df["date"] <= self.current_date]
-        if len(sub) < 2:
+        pos = self._slice_end_pos(self._dates_by_code[norm], self.current_date)
+        if pos < 2:
             return {"is_safe": False, "reject_reason": "데이터 부족", "price": 0.0, "chg_pct": 0.0, "trading_val": 0.0}
-        last = sub.iloc[-1]
-        prev = sub.iloc[-2]
+        last = df.iloc[pos - 1]
+        prev = df.iloc[pos - 2]
         close_p = float(last["close"])
         open_p = float(last["open"])
         vol = float(last["volume"])
@@ -111,12 +135,13 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         norm = str(code).zfill(6)
-        df = self._ohlcv.get(norm, pd.DataFrame())
-        if df.empty:
-            return df
+        df = self._ohlcv.get(norm)
+        if df is None or df.empty:
+            return pd.DataFrame()
         eff = end_date or self.current_date
-        sub = df[df["date"] <= eff] if eff else df
-        return sub.tail(bars).reset_index(drop=True)
+        pos = self._slice_end_pos(self._dates_by_code[norm], eff)
+        start = max(0, pos - max(1, int(bars)))
+        return df.iloc[start:pos].reset_index(drop=True)
 
     def get_investor_supply(
         self,
@@ -190,9 +215,14 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         market: str = "KOSPI",
     ) -> pd.DataFrame:
         eff = end_date or self.current_date
-        base_df = self._kosdaq_index_df if str(market or "KOSPI").upper() == "KOSDAQ" else self._index_df
-        sub = base_df[base_df["date"] <= eff] if eff else base_df
-        return sub.tail(bars).reset_index(drop=True)
+        is_kq = str(market or "KOSPI").upper() == "KOSDAQ"
+        base_df = self._kosdaq_index_df if is_kq else self._index_df
+        dates = self._kosdaq_dates if is_kq else self._index_dates
+        if base_df is None or base_df.empty:
+            return pd.DataFrame()
+        pos = self._slice_end_pos(dates, eff)
+        start = max(0, pos - max(1, int(bars)))
+        return base_df.iloc[start:pos].reset_index(drop=True)
 
     def get_top_gainers(
         self,
@@ -202,19 +232,22 @@ class _WalkForwardSliceProvider(MarketDataProvider):
         eff = end_date or self.current_date
         rows: list[dict[str, Any]] = []
         for code, df in self._ohlcv.items():
-            sub = df[df["date"] <= eff] if eff else df
-            if len(sub) < 2:
+            pos = self._slice_end_pos(self._dates_by_code[code], eff)
+            if pos < 2:
                 continue
-            last = sub.iloc[-1]
+            last = df.iloc[pos - 1]
             if eff and str(last["date"]) != eff:
                 continue
-            prev_c = float(sub.iloc[-2]["close"])
+            prev_c = float(df.iloc[pos - 2]["close"])
             close_p = float(last["close"])
             chg = ((close_p - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
             tval = float(last.get("amount") or (close_p * float(last["volume"])))
             if close_p <= 0 or tval < settings.top20_min_trading_val_krw or chg < 5.0:
                 continue
             meta = self._universe_meta.get(code) or {}
+            base_mc = int(meta.get("marcap", 500_000_000_000))
+            lat_c = self._latest_close.get(code, 0.0)
+            hist_mc = int(round(base_mc * (close_p / lat_c))) if (base_mc > 0 and lat_c > 0 and close_p > 0) else base_mc
             rows.append(
                 {
                     "code": code,
@@ -223,7 +256,7 @@ class _WalkForwardSliceProvider(MarketDataProvider):
                     "close": close_p,
                     "chg_pct": round(chg, 2),
                     "trading_val": tval,
-                    "marcap": int(meta.get("marcap", 500_000_000_000)),
+                    "marcap": max(1, hist_mc),
                 }
             )
         rows.sort(key=lambda x: x["chg_pct"], reverse=True)

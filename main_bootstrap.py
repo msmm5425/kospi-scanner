@@ -21,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         help="walkforward(Purged Train/OOS 검증+보정, 기본) 또는 legacy(단순 부트스트랩)",
     )
     parser.add_argument("--days", type=int, default=100, help="워크포워드 리플레이 거래일 수 (기본 100일)")
-    parser.add_argument("--max-stocks", type=int, default=180, help="KOSPI·KOSDAQ 균형 조회 상한 (기본 180종목)")
+    parser.add_argument("--max-stocks", type=int, default=450, help="KOSPI·KOSDAQ 계층 균형 조회 상한 (기본 450종목)")
     parser.add_argument("--no-hist-supply", action="store_true", help="과거 일별 네이버 수급 선조회 생략")
     parser.add_argument("--notify", action="store_true", help="완료 후 텔레그램 검증 리포트 발송")
     parser.add_argument("--dry-run", action="store_true", help="저장/알림 없이 드라이런")
