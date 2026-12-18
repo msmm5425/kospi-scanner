@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-18 15:39:39 KST",
+  "updated_at": "2026-12-18 15:53:34 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -6677,7 +6677,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 8,
+        "days_elapsed": 9,
         "mfe_pct": 7.43,
         "mae_pct": -6.46,
         "pre_mfe_mae_pct": -1.54,
@@ -6750,6 +6750,12 @@
             -3.95,
             -0.39,
             -5.11,
+            -1.54
+          ],
+          [
+            -1.45,
+            -0.19,
+            -3.38,
             -1.54
           ]
         ]
@@ -6826,7 +6832,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 8,
+        "days_elapsed": 9,
         "mfe_pct": 10.82,
         "mae_pct": -2.65,
         "pre_mfe_mae_pct": -2.04,
@@ -6900,6 +6906,12 @@
             -0.82,
             0.41,
             -2.65,
+            0.2
+          ],
+          [
+            0.2,
+            1.43,
+            -0.82,
             0.2
           ]
         ]
@@ -7350,8 +7362,8 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
-        "days_elapsed": 7,
+        "status": "COMPLETED",
+        "days_elapsed": 8,
         "mfe_pct": 5.8,
         "mae_pct": -7.32,
         "pre_mfe_mae_pct": 0.0,
@@ -7370,7 +7382,7 @@
           "d10": null
         },
         "sl_settled": true,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.0,
         "tp1_price": 39800,
@@ -7425,10 +7437,24 @@
             -5.66,
             -7.18,
             -5.66
+          ],
+          [
+            -5.94,
+            -5.52,
+            -6.35,
+            -5.66
           ]
-        ]
+        ],
+        "realized_r": -1.49,
+        "autopsy_done": true,
+        "autopsy_type": "NEUTRAL_CHOP",
+        "autopsy_rebound_from_entry_pct": -4.42,
+        "autopsy_rebound_from_sl_pct": 0.0,
+        "autopsy_drop_from_sl_pct": -3.03
       },
-      "error_tags": []
+      "error_tags": [
+        "SUPPLY_REVERSAL"
+      ]
     },
     {
       "signal_id": "20261208_141080_B",
@@ -7581,7 +7607,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 7,
+        "days_elapsed": 8,
         "mfe_pct": 8.35,
         "mae_pct": -2.25,
         "pre_mfe_mae_pct": -1.86,
@@ -7649,6 +7675,12 @@
             4.11,
             -2.25,
             1.99
+          ],
+          [
+            3.38,
+            4.71,
+            -1.52,
+            -1.46
           ]
         ]
       },
@@ -7714,7 +7746,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 6,
+        "days_elapsed": 7,
         "mfe_pct": 9.13,
         "mae_pct": -2.53,
         "pre_mfe_mae_pct": -2.53,
@@ -7729,7 +7761,7 @@
           "d1": 40450,
           "d3": 39750,
           "d5": 40250,
-          "d7": null,
+          "d7": 40800,
           "d10": null
         },
         "sl_settled": false,
@@ -7776,6 +7808,12 @@
             7.86,
             3.17,
             4.31
+          ],
+          [
+            4.56,
+            9.13,
+            2.92,
+            3.42
           ]
         ]
       },
@@ -7840,8 +7878,8 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
-        "days_elapsed": 5,
+        "status": "COMPLETED",
+        "days_elapsed": 6,
         "mfe_pct": 2.83,
         "mae_pct": -8.91,
         "pre_mfe_mae_pct": -2.39,
@@ -7860,7 +7898,7 @@
           "d10": null
         },
         "sl_settled": true,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.0,
         "tp1_price": 25300,
@@ -7903,10 +7941,25 @@
             -3.48,
             -5.87,
             -3.48
+          ],
+          [
+            -3.48,
+            -2.17,
+            -3.91,
+            -3.26
           ]
-        ]
+        ],
+        "realized_r": -1.12,
+        "autopsy_done": true,
+        "autopsy_type": "TOXIC_BREAKOUT",
+        "autopsy_rebound_from_entry_pct": -2.17,
+        "autopsy_rebound_from_sl_pct": 2.51,
+        "autopsy_drop_from_sl_pct": -4.56
       },
-      "error_tags": []
+      "error_tags": [
+        "SUPPLY_REVERSAL",
+        "INDEX_DRAG"
+      ]
     },
     {
       "signal_id": "20261210_086450_A",
@@ -8182,10 +8235,10 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 3,
+        "days_elapsed": 4,
         "mfe_pct": 1.2,
         "mae_pct": -3.42,
-        "pre_mfe_mae_pct": 0.0,
+        "pre_mfe_mae_pct": -3.42,
         "stopped_out": false,
         "stop_day": null,
         "max_r_multiple": 0.2,
@@ -8226,6 +8279,12 @@
             -0.56,
             -2.5,
             -1.02
+          ],
+          [
+            -1.02,
+            1.2,
+            -2.04,
+            0.83
           ]
         ]
       },
@@ -8300,10 +8359,10 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
-        "days_elapsed": 3,
+        "status": "COMPLETED",
+        "days_elapsed": 4,
         "mfe_pct": 0.0,
-        "mae_pct": -11.66,
+        "mae_pct": -12.41,
         "pre_mfe_mae_pct": 0.0,
         "stopped_out": true,
         "stop_day": 1,
@@ -8320,7 +8379,7 @@
           "d10": null
         },
         "sl_settled": true,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 10.0,
         "tp1_price": 36800,
@@ -8351,10 +8410,28 @@
             -7.92,
             -11.66,
             -11.36
+          ],
+          [
+            -10.61,
+            -10.46,
+            -12.41,
+            -11.81
           ]
-        ]
+        ],
+        "realized_r": -2.19,
+        "autopsy_done": true,
+        "autopsy_type": "TOXIC_BREAKOUT",
+        "autopsy_rebound_from_entry_pct": -4.19,
+        "autopsy_rebound_from_sl_pct": 0.0,
+        "autopsy_drop_from_sl_pct": -8.58
       },
-      "error_tags": [],
+      "error_tags": [
+        "RISK_BREACHED_EARLY",
+        "SUPPLY_REVERSAL",
+        "FAKEOUT_WICK",
+        "D1_FAILED_FOLLOWTHROUGH",
+        "INDEX_DRAG"
+      ],
       "closing_audit": {
         "validated": false,
         "checked_at": "15:04 KST",
@@ -8600,7 +8677,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 1,
+        "days_elapsed": 2,
         "mfe_pct": 3.77,
         "mae_pct": -3.77,
         "max_r_multiple": 0.69,
@@ -8621,7 +8698,7 @@
         "trailing_armed": false,
         "trail_confirmed_high": 60500,
         "trail_stop_price": 55100,
-        "pre_mfe_mae_pct": -2.4,
+        "pre_mfe_mae_pct": -3.77,
         "stopped_out": false,
         "stop_day": null,
         "sl_settled": false,
@@ -8632,6 +8709,12 @@
             2.06,
             -2.4,
             0.17
+          ],
+          [
+            0.17,
+            3.77,
+            -3.77,
+            -2.74
           ]
         ]
       },
@@ -8732,16 +8815,16 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 0,
+        "days_elapsed": 1,
         "mfe_pct": 2.86,
         "mae_pct": -2.22,
-        "max_r_multiple": 0.9,
+        "max_r_multiple": 0.7,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": null,
+          "d1": 31300,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -8752,7 +8835,20 @@
         "tp1_price": 34000,
         "trailing_armed": false,
         "trail_confirmed_high": 32401,
-        "trail_stop_price": 30500
+        "trail_stop_price": 30500,
+        "pre_mfe_mae_pct": -2.22,
+        "stopped_out": false,
+        "stop_day": null,
+        "sl_settled": false,
+        "early_completed": false,
+        "daily_path": [
+          [
+            0.32,
+            2.22,
+            -2.22,
+            -0.63
+          ]
+        ]
       },
       "error_tags": [],
       "closing_audit": {
@@ -8860,7 +8956,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 0,
+        "days_elapsed": 1,
         "mfe_pct": 0.0,
         "mae_pct": -3.67,
         "max_r_multiple": 0.0,
@@ -8869,7 +8965,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": null,
+          "d1": 8710,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -8880,7 +8976,20 @@
         "tp1_price": 9960,
         "trailing_armed": false,
         "trail_confirmed_high": 8990,
-        "trail_stop_price": 8600
+        "trail_stop_price": 8600,
+        "pre_mfe_mae_pct": 0.0,
+        "stopped_out": false,
+        "stop_day": null,
+        "sl_settled": false,
+        "early_completed": false,
+        "daily_path": [
+          [
+            -1.0,
+            0.0,
+            -3.67,
+            -3.11
+          ]
+        ]
       },
       "error_tags": []
     },
