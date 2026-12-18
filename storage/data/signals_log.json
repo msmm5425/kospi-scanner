@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-18 09:13:43 KST",
+  "updated_at": "2026-12-18 09:17:25 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -8601,9 +8601,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 1,
-        "mfe_pct": 3.26,
+        "mfe_pct": 3.77,
         "mae_pct": -2.4,
-        "max_r_multiple": 0.59,
+        "max_r_multiple": 0.69,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -8619,7 +8619,7 @@
         "trailing_callback_pct": 10.8,
         "tp1_price": 64500,
         "trailing_armed": false,
-        "trail_confirmed_high": 60201,
+        "trail_confirmed_high": 60500,
         "trail_stop_price": 55100,
         "pre_mfe_mae_pct": -2.4,
         "stopped_out": false,
