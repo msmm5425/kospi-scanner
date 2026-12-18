@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-18 14:56:46 KST",
+  "updated_at": "2026-12-18 15:39:39 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -8881,6 +8881,124 @@
         "trailing_armed": false,
         "trail_confirmed_high": 8990,
         "trail_stop_price": 8600
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261218_001060_B",
+      "signal_date": "2026-12-18",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "AFTERMARKET",
+      "code": "001060",
+      "name": "JW중외제약",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (HTF 고점 타이트 플래그)",
+      "entry_price": 24800,
+      "max_entry_price": 25500,
+      "session_info": {
+        "session": "AFTERMARKET",
+        "captured_time_kst": "15:38 KST",
+        "regular_ref_date": "2026-12-18",
+        "regular_entry_price": 24800,
+        "max_entry_price": 25500,
+        "ext_ref_price": 24800,
+        "ext_gap_vs_regular_pct": 0.0,
+        "ext_market_code": "UN",
+        "mtf_status": "1W 10MA지지 | 5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 24000,
+        "risk_pct": 3.23,
+        "nearest_resistance_price": 29800,
+        "clear_upside_pct": 20.16,
+        "projected_rr": 6.13,
+        "is_blue_sky": false,
+        "max_entry_price": 25500,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 26800,
+            "pct": 8.1,
+            "r_mult": 2.5
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 28000,
+            "pct": 12.9,
+            "r_mult": 4.0
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 29900,
+            "pct": 20.6,
+            "r_mult": 6.38
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "HTF_PULLBACK",
+        "chg_pct": 1.64,
+        "marcap_uk": 6096.2,
+        "trading_val_uk": 15.7,
+        "turn_mc_pct": 0.26,
+        "turnover_override_used": false,
+        "atr14_pct": 2.58,
+        "rs_20d_diff": 0.68,
+        "rs_60d_diff": 17.68,
+        "vol_ratio_20d": 247.6,
+        "upper_wick_ratio": 0.0,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 0.84,
+        "ppo_1w": -3.73,
+        "weekly_tag": "1W 10MA지지",
+        "mtf_status": "1W 10MA지지 | 5m MSS",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "⚪중립",
+        "exec_strength": 94.0,
+        "program_net_qty": 10509,
+        "frgn_intraday_qty": 0,
+        "intraday_buy_vol_pct": 15.2,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": false,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 10654,
+        "orgn_today": -4051,
+        "frgn_3d": -3560,
+        "orgn_3d": -577,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": -1.81,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 26800,
+        "trailing_armed": false,
+        "trail_confirmed_high": 24800,
+        "trail_stop_price": 24000
       },
       "error_tags": []
     }
