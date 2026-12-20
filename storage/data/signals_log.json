@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-19 06:46:25 KST",
+  "updated_at": "2026-12-21 07:43:38 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9320,6 +9320,230 @@
         "trailing_armed": false,
         "trail_confirmed_high": 24800,
         "trail_stop_price": 24000
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261221_000640_B",
+      "signal_date": "2026-12-21",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "PREMARKET",
+      "code": "000640",
+      "name": "동아제약",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (HTF 고점 타이트 플래그)",
+      "entry_price": 109000,
+      "max_entry_price": 109300,
+      "session_info": {
+        "session": "PREMARKET",
+        "captured_time_kst": "07:38 KST",
+        "regular_ref_date": "2026-12-18",
+        "regular_entry_price": 109000,
+        "max_entry_price": 109300,
+        "ext_ref_price": 109000,
+        "ext_gap_vs_regular_pct": 0.0,
+        "ext_market_code": "UN",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(프리장)"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 102800,
+        "risk_pct": 5.69,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 5.21,
+        "is_blue_sky": true,
+        "max_entry_price": 109300,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 119300,
+            "pct": 9.4,
+            "r_mult": 1.66
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 133800,
+            "pct": 22.8,
+            "r_mult": 4.0
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 147000,
+            "pct": 34.9,
+            "r_mult": 6.13
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "HTF_PULLBACK",
+        "chg_pct": 1.87,
+        "marcap_uk": 7284.6,
+        "trading_val_uk": 30.2,
+        "turn_mc_pct": 0.41,
+        "turnover_override_used": false,
+        "atr14_pct": 3.16,
+        "rs_20d_diff": 12.59,
+        "rs_60d_diff": 44.21,
+        "vol_ratio_20d": 132.4,
+        "upper_wick_ratio": 0.114,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 4.38,
+        "ppo_1w": 3.04,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(프리장)",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "",
+        "exec_strength": null,
+        "program_net_qty": null,
+        "frgn_intraday_qty": null,
+        "intraday_buy_vol_pct": null,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": null,
+        "intraday_mss_5m_ok": null,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 11063,
+        "orgn_3d": -3774,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
+    },
+    {
+      "signal_id": "20261221_004490_B",
+      "signal_date": "2026-12-21",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "PREMARKET",
+      "code": "004490",
+      "name": "세방전지",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (HTF 고점 타이트 플래그)",
+      "entry_price": 47900,
+      "max_entry_price": 48250,
+      "session_info": {
+        "session": "PREMARKET",
+        "captured_time_kst": "07:38 KST",
+        "regular_ref_date": "2026-12-18",
+        "regular_entry_price": 47900,
+        "max_entry_price": 48250,
+        "ext_ref_price": 47900,
+        "ext_gap_vs_regular_pct": 0.0,
+        "ext_market_code": "UN",
+        "mtf_status": "1W횡보 | 1W·1D검증(프리장)"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 45400,
+        "risk_pct": 5.22,
+        "nearest_resistance_price": 61200,
+        "clear_upside_pct": 27.77,
+        "projected_rr": 5.25,
+        "is_blue_sky": false,
+        "max_entry_price": 48250,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 52600,
+            "pct": 9.8,
+            "r_mult": 1.88
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 60400,
+            "pct": 26.1,
+            "r_mult": 5.0
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 69500,
+            "pct": 45.1,
+            "r_mult": 8.64
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "HTF_PULLBACK",
+        "chg_pct": 1.91,
+        "marcap_uk": 6625.1,
+        "trading_val_uk": 21.7,
+        "turn_mc_pct": 0.33,
+        "turnover_override_used": false,
+        "atr14_pct": 3.3,
+        "rs_20d_diff": 2.86,
+        "rs_60d_diff": 7.69,
+        "vol_ratio_20d": 148.9,
+        "upper_wick_ratio": 0.3,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": -1.84,
+        "ppo_1w": -5.96,
+        "weekly_tag": "1W횡보",
+        "mtf_status": "1W횡보 | 1W·1D검증(프리장)",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "",
+        "exec_strength": null,
+        "program_net_qty": null,
+        "frgn_intraday_qty": null,
+        "intraday_buy_vol_pct": null,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": null,
+        "intraday_mss_5m_ok": null,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": -18005,
+        "orgn_3d": 17835,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
       },
       "error_tags": []
     }
