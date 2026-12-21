@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 07:43:38 KST",
+  "updated_at": "2026-12-21 09:02:22 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9161,7 +9161,7 @@
         "days_elapsed": 1,
         "mfe_pct": 2.86,
         "mae_pct": -2.22,
-        "max_r_multiple": 0.7,
+        "max_r_multiple": 0.9,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9300,9 +9300,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 0,
-        "mfe_pct": 0.0,
+        "mfe_pct": 0.6,
         "mae_pct": -1.81,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.19,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9318,7 +9318,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 26800,
         "trailing_armed": false,
-        "trail_confirmed_high": 24800,
+        "trail_confirmed_high": 24950,
         "trail_stop_price": 24000
       },
       "error_tags": []
@@ -9419,7 +9419,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.0,
-        "mae_pct": 0.0,
+        "mae_pct": -1.1,
         "max_r_multiple": 0.0,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -9431,7 +9431,13 @@
           "d5": null,
           "d7": null,
           "d10": null
-        }
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 119300,
+        "trailing_armed": false,
+        "trail_confirmed_high": 109000,
+        "trail_stop_price": 102800
       },
       "error_tags": []
     },
@@ -9530,9 +9536,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 0,
-        "mfe_pct": 0.0,
+        "mfe_pct": 0.94,
         "mae_pct": 0.0,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.18,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9543,7 +9549,13 @@
           "d5": null,
           "d7": null,
           "d10": null
-        }
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 52600,
+        "trailing_armed": false,
+        "trail_confirmed_high": 48350,
+        "trail_stop_price": 45400
       },
       "error_tags": []
     }
