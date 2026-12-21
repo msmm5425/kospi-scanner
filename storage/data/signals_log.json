@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 13:20:12 KST",
+  "updated_at": "2026-12-21 13:47:30 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9168,7 +9168,7 @@
         "status": "ACTIVE",
         "days_elapsed": 1,
         "mfe_pct": 2.86,
-        "mae_pct": -2.54,
+        "mae_pct": -3.17,
         "max_r_multiple": 0.9,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -9188,9 +9188,9 @@
         "trail_confirmed_high": 32401,
         "trail_stop_price": 30500,
         "pre_mfe_mae_pct": -2.22,
-        "stopped_out": false,
+        "stopped_out": true,
         "stop_day": null,
-        "sl_settled": false,
+        "sl_settled": true,
         "early_completed": false,
         "daily_path": [
           [
@@ -9199,7 +9199,14 @@
             -2.22,
             -0.63
           ]
-        ]
+        ],
+        "close_type": "STOP_LOSS",
+        "exit_price": 30500,
+        "realized_pct": -3.52,
+        "realized_r": -1.11,
+        "closed_at_kst": "2026-12-21 13:47 KST",
+        "sl_settled_date": "2026-12-21",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
