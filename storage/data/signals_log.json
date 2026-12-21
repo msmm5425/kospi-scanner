@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 14:57:32 KST",
+  "updated_at": "2026-12-21 15:01:24 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -7965,12 +7965,12 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 7,
-        "mfe_pct": 12.17,
+        "mfe_pct": 12.29,
         "mae_pct": -2.53,
         "pre_mfe_mae_pct": -2.53,
         "stopped_out": false,
         "stop_day": null,
-        "max_r_multiple": 2.14,
+        "max_r_multiple": 2.16,
         "hit_10pct": true,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -7988,8 +7988,8 @@
         "trailing_callback_pct": 11.28,
         "tp1_price": 43400,
         "trailing_armed": true,
-        "trail_confirmed_high": 44250,
-        "trail_stop_price": 39250,
+        "trail_confirmed_high": 44300,
+        "trail_stop_price": 39300,
         "daily_path": [
           [
             0.38,
@@ -9460,7 +9460,20 @@
         "trail_confirmed_high": 111000,
         "trail_stop_price": 102800
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:01 KST",
+        "closing_price": 110000,
+        "closing_chg_pct": 0.92,
+        "closing_wick": 0.312,
+        "closing_rr": 4.44,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "당일 상승 탄력 부족 (+0.92% < +1.5%)",
+          "15:00 종가 리스크 초과 (6.55% > 6.0%)"
+        ]
+      }
     },
     {
       "signal_id": "20261221_004490_B",
@@ -9578,7 +9591,21 @@
         "trail_confirmed_high": 48350,
         "trail_stop_price": 45400
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:01 KST",
+        "closing_price": 47100,
+        "closing_chg_pct": -1.67,
+        "closing_wick": 0.0,
+        "closing_rr": 8.29,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "거래대금 부족 (10.7억 < 15억)",
+          "당일 음봉/도지 (종가 47,100 <= 시가 48,350)",
+          "당일 상승 탄력 부족 (-1.67% < +1.5%)"
+        ]
+      }
     }
   ]
 }
