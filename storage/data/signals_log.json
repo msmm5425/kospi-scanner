@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 09:10:33 KST",
+  "updated_at": "2026-12-21 09:14:27 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -7959,12 +7959,12 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 7,
-        "mfe_pct": 10.52,
+        "mfe_pct": 10.9,
         "mae_pct": -2.53,
         "pre_mfe_mae_pct": -2.53,
         "stopped_out": false,
         "stop_day": null,
-        "max_r_multiple": 1.85,
+        "max_r_multiple": 1.91,
         "hit_10pct": true,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -7982,8 +7982,8 @@
         "trailing_callback_pct": 11.28,
         "tp1_price": 43400,
         "trailing_armed": true,
-        "trail_confirmed_high": 43600,
-        "trail_stop_price": 38650,
+        "trail_confirmed_high": 43750,
+        "trail_stop_price": 38800,
         "daily_path": [
           [
             0.38,
@@ -8892,7 +8892,7 @@
         "status": "ACTIVE",
         "days_elapsed": 2,
         "mfe_pct": 3.77,
-        "mae_pct": -5.49,
+        "mae_pct": -5.66,
         "max_r_multiple": 0.69,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -8912,9 +8912,9 @@
         "trail_confirmed_high": 60500,
         "trail_stop_price": 55100,
         "pre_mfe_mae_pct": -3.77,
-        "stopped_out": false,
+        "stopped_out": true,
         "stop_day": null,
-        "sl_settled": false,
+        "sl_settled": true,
         "early_completed": false,
         "daily_path": [
           [
@@ -8929,7 +8929,14 @@
             -3.77,
             -2.74
           ]
-        ]
+        ],
+        "close_type": "STOP_LOSS",
+        "exit_price": 55000,
+        "realized_pct": -6.01,
+        "realized_r": -1.09,
+        "closed_at_kst": "2026-12-21 09:14 KST",
+        "sl_settled_date": "2026-12-21",
+        "exit_alerted": true
       },
       "error_tags": []
     },
@@ -9319,7 +9326,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 26800,
         "trailing_armed": false,
-        "trail_confirmed_high": 25000,
+        "trail_confirmed_high": 25001,
         "trail_stop_price": 24000
       },
       "error_tags": []
@@ -9419,9 +9426,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 0,
-        "mfe_pct": 0.0,
+        "mfe_pct": 0.09,
         "mae_pct": -1.1,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.02,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9437,7 +9444,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 119300,
         "trailing_armed": false,
-        "trail_confirmed_high": 109000,
+        "trail_confirmed_high": 109100,
         "trail_stop_price": 102800
       },
       "error_tags": []
