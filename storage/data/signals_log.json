@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 14:02:02 KST",
+  "updated_at": "2026-12-21 14:06:39 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9558,7 +9558,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.94,
-        "mae_pct": -1.57,
+        "mae_pct": -1.67,
         "max_r_multiple": 0.18,
         "hit_10pct": false,
         "hit_20pct": false,
