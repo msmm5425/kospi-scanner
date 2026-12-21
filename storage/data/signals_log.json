@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 13:47:30 KST",
+  "updated_at": "2026-12-21 14:02:02 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -7043,7 +7043,7 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
+        "status": "COMPLETED",
         "days_elapsed": 9,
         "mfe_pct": 10.82,
         "mae_pct": -2.65,
@@ -7063,7 +7063,7 @@
           "d10": null
         },
         "sl_settled": false,
-        "early_completed": false,
+        "early_completed": true,
         "trailing_mode": "SIMPLE_100",
         "trailing_callback_pct": 11.56,
         "tp1_price": 26950,
@@ -7126,7 +7126,13 @@
             -0.82,
             0.2
           ]
-        ]
+        ],
+        "close_type": "TRAILING_100_BE",
+        "exit_price": 24000,
+        "realized_pct": -2.39,
+        "realized_r": -0.4,
+        "closed_at_kst": "2026-12-21 14:01 KST",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
@@ -9552,7 +9558,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.94,
-        "mae_pct": -1.46,
+        "mae_pct": -1.57,
         "max_r_multiple": 0.18,
         "hit_10pct": false,
         "hit_20pct": false,
