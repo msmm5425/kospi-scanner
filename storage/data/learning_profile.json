@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-21 15:54:10 KST",
+  "updated_at": "2026-12-22 15:01:51 KST",
   "learning_started_date": "2026-11-27",
   "learning_days": 24,
   "sample_counts": {
     "live_total": 25,
     "live_completed": 16,
     "live_winners": 4,
-    "sl_pending_autopsy": 2,
     "bootstrap_completed": 38,
     "effective_completed": 54,
     "effective_winners": 11,
+    "sl_pending_autopsy": 2,
     "cohort_mode": "LIVE_PLUS_BOOTSTRAP"
   },
   "adaptive_params": {
@@ -675,6 +675,6 @@
     "TRACK_C_TURNAROUND 일시 유보 (E[R] -0.96, 평균MFE 8.4%)",
     "멀티차원 가드 차단 [RS|TRACK_D|RS_MID(6~15%)] (손실률 73% · E[R] -0.41 (유효표본 5.4))"
   ],
-  "last_closing_briefing_date": "2026-12-21",
+  "last_closing_briefing_date": "2026-12-22",
   "last_weekly_report_date": "2026-12-18"
 }
