@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-23 14:38:52 KST",
+  "updated_at": "2026-12-23 15:00:30 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9863,7 +9863,21 @@
         "trail_confirmed_high": 17730,
         "trail_stop_price": 16140
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:00 KST",
+        "closing_price": 17680,
+        "closing_chg_pct": 9.54,
+        "closing_wick": 0.031,
+        "closing_rr": 2.89,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "20일선 이격 과열 (118.0% > 115%)",
+          "15:00 종가 리스크 초과 (8.71% > 4.8%)",
+          "추격 상한 초과 (17,680원 > 16,950원)"
+        ]
+      }
     }
   ]
 }
