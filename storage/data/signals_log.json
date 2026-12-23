@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-23 09:15:10 KST",
+  "updated_at": "2026-12-23 10:26:10 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9746,6 +9746,124 @@
           "당일 상승 탄력 부족 (-1.67% < +1.5%)"
         ]
       }
+    },
+    {
+      "signal_id": "20261223_017890_A",
+      "signal_date": "2026-12-23",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "REGULAR",
+      "code": "017890",
+      "name": "한국알콜",
+      "track": "TRACK_A_VCP",
+      "track_label": "Track A (VCP·CVD 매집 돌파)",
+      "entry_price": 16860,
+      "max_entry_price": 16950,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "10:23 KST",
+        "regular_ref_date": "2026-12-23",
+        "regular_entry_price": 16860,
+        "max_entry_price": 16950,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 16140,
+        "risk_pct": 4.27,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 6.94,
+        "is_blue_sky": true,
+        "max_entry_price": 16950,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 18600,
+            "pct": 10.3,
+            "r_mult": 2.42
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 20800,
+            "pct": 23.4,
+            "r_mult": 5.47
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 23200,
+            "pct": 37.6,
+            "r_mult": 8.81
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "sub_mode": "CVD_VCP",
+        "chg_pct": 4.46,
+        "marcap_uk": 3485.6,
+        "trading_val_uk": 15.8,
+        "turn_mc_pct": 0.45,
+        "turnover_override_used": false,
+        "atr14_pct": 3.43,
+        "rs_20d_diff": 13.73,
+        "rs_60d_diff": 19.57,
+        "vol_ratio_20d": 155.9,
+        "upper_wick_ratio": 0.027,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 2.46,
+        "ppo_1w": 3.98,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "orderflow_state": "SMART_MONEY_LED",
+        "orderflow_badge": "🟢수급주도",
+        "exec_strength": 118.5,
+        "program_net_qty": 37325,
+        "frgn_intraday_qty": 0,
+        "intraday_buy_vol_pct": 90.7,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 121420,
+        "orgn_3d": -21950,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.12,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.03,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 18600,
+        "trailing_armed": false,
+        "trail_confirmed_high": 16880,
+        "trail_stop_price": 16140
+      },
+      "error_tags": []
     }
   ]
 }
