@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-24 14:30:48 KST",
+  "updated_at": "2026-12-24 15:00:36 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -10047,7 +10047,21 @@
         "trail_confirmed_high": 4860,
         "trail_stop_price": 4635
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:00 KST",
+        "closing_price": 4805,
+        "closing_chg_pct": 1.48,
+        "closing_wick": 0.438,
+        "closing_rr": 8.47,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "거래대금 부족 (13.4억 < 15억)",
+          "당일 상승 탄력 부족 (+1.48% < +1.5%)",
+          "윗꼬리 과다 (0.44 > 0.40)"
+        ]
+      }
     },
     {
       "signal_id": "20261224_086280_A",
@@ -10165,7 +10179,20 @@
         "trail_confirmed_high": 235500,
         "trail_stop_price": 227000
       },
-      "error_tags": []
+      "error_tags": [],
+      "closing_audit": {
+        "validated": false,
+        "checked_at": "15:00 KST",
+        "closing_price": 234000,
+        "closing_chg_pct": 1.08,
+        "closing_wick": 0.5,
+        "closing_rr": 10.03,
+        "closing_score": 0.0,
+        "invalidate_reasons": [
+          "당일 상승 탄력 부족 (+1.08% < +1.5%)",
+          "윗꼬리 과다 (0.50 > 0.40)"
+        ]
+      }
     }
   ]
 }
