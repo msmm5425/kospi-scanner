@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-24 09:32:26 KST",
+  "updated_at": "2026-12-24 09:40:34 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -9743,9 +9743,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 2,
-        "mfe_pct": 1.36,
+        "mfe_pct": 1.67,
         "mae_pct": -2.61,
-        "max_r_multiple": 0.26,
+        "max_r_multiple": 0.32,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9761,7 +9761,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 52600,
         "trailing_armed": false,
-        "trail_confirmed_high": 48551,
+        "trail_confirmed_high": 48700,
         "trail_stop_price": 45400,
         "pre_mfe_mae_pct": -2.61,
         "stopped_out": false,
@@ -9930,6 +9930,124 @@
           "추격 상한 초과 (17,680원 > 16,950원)"
         ]
       }
+    },
+    {
+      "signal_id": "20261224_014440_B",
+      "signal_date": "2026-12-24",
+      "origin": "LIVE",
+      "market": "KOSPI",
+      "session": "REGULAR",
+      "code": "014440",
+      "name": "영보화학",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (HTF 고점 타이트 플래그)",
+      "entry_price": 4830,
+      "max_entry_price": 4930,
+      "session_info": {
+        "session": "REGULAR",
+        "captured_time_kst": "09:38 KST",
+        "regular_ref_date": "2026-12-24",
+        "regular_entry_price": 4830,
+        "max_entry_price": 4930,
+        "ext_ref_price": null,
+        "ext_gap_vs_regular_pct": null,
+        "ext_market_code": null,
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 4635,
+        "risk_pct": 4.04,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 7.34,
+        "is_blue_sky": true,
+        "max_entry_price": 4930,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 5220,
+            "pct": 8.1,
+            "r_mult": 2.0
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 5610,
+            "pct": 16.1,
+            "r_mult": 4.0
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 6000,
+            "pct": 24.2,
+            "r_mult": 6.0
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSPI",
+        "sub_mode": "HTF_PULLBACK",
+        "chg_pct": 2.01,
+        "marcap_uk": 959.0,
+        "trading_val_uk": 5.1,
+        "turn_mc_pct": 0.54,
+        "turnover_override_used": false,
+        "atr14_pct": 1.72,
+        "rs_20d_diff": -5.48,
+        "rs_60d_diff": 26.15,
+        "vol_ratio_20d": 799.3,
+        "upper_wick_ratio": 0.281,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 0.65,
+        "ppo_1w": 0.44,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | VWAP지지·5m MSS",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "⚪중립",
+        "exec_strength": 80.1,
+        "program_net_qty": -16180,
+        "frgn_intraday_qty": 0,
+        "intraday_buy_vol_pct": 55.1,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": true,
+        "intraday_mss_5m_ok": true,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 5917,
+        "orgn_3d": 48,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.62,
+        "mae_pct": -0.72,
+        "max_r_multiple": 0.15,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 10.0,
+        "tp1_price": 5220,
+        "trailing_armed": false,
+        "trail_confirmed_high": 4860,
+        "trail_stop_price": 4635
+      },
+      "error_tags": []
     }
   ]
 }
