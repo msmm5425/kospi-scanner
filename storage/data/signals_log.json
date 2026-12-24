@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-24 10:36:33 KST",
+  "updated_at": "2026-12-24 10:40:26 KST",
   "signals": [
     {
       "signal_id": "20260408_003010_D",
@@ -8512,12 +8512,12 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 7,
-        "mfe_pct": 5.83,
+        "mfe_pct": 5.92,
         "mae_pct": -3.42,
         "pre_mfe_mae_pct": -3.42,
         "stopped_out": false,
         "stop_day": null,
-        "max_r_multiple": 0.98,
+        "max_r_multiple": 1.0,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -8535,7 +8535,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 118900,
         "trailing_armed": false,
-        "trail_confirmed_high": 114402,
+        "trail_confirmed_high": 114500,
         "trail_stop_price": 101700,
         "daily_path": [
           [
@@ -9593,9 +9593,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 2,
-        "mfe_pct": 4.95,
+        "mfe_pct": 5.05,
         "mae_pct": -0.73,
-        "max_r_multiple": 0.87,
+        "max_r_multiple": 0.89,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9611,7 +9611,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 119300,
         "trailing_armed": false,
-        "trail_confirmed_high": 114400,
+        "trail_confirmed_high": 114500,
         "trail_stop_price": 102800,
         "pre_mfe_mae_pct": -0.73,
         "stopped_out": false,
@@ -9743,9 +9743,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 2,
-        "mfe_pct": 2.09,
+        "mfe_pct": 2.3,
         "mae_pct": -2.61,
-        "max_r_multiple": 0.4,
+        "max_r_multiple": 0.44,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9761,7 +9761,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 52600,
         "trailing_armed": false,
-        "trail_confirmed_high": 48900,
+        "trail_confirmed_high": 49000,
         "trail_stop_price": 45400,
         "pre_mfe_mae_pct": -2.61,
         "stopped_out": false,
