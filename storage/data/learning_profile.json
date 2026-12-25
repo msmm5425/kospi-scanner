@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-25 16:25:45 KST",
+  "updated_at": "2026-12-26 07:37:52 KST",
   "learning_started_date": "2026-11-27",
   "learning_days": 27,
   "sample_counts": {
     "live_total": 28,
     "live_completed": 20,
     "live_winners": 5,
+    "sl_pending_autopsy": 1,
     "bootstrap_completed": 38,
     "effective_completed": 20,
     "effective_winners": 5,
-    "sl_pending_autopsy": 1,
     "cohort_mode": "LIVE_ONLY"
   },
   "adaptive_params": {
@@ -41,16 +41,16 @@
   "demoted_track_d_since": {},
   "dynamic_dna_formula": {
     "enabled": true,
-    "sample_count": 391,
-    "missed_count": 388,
+    "sample_count": 400,
+    "missed_count": 396,
     "launch_vol_min": 1.62,
     "launch_vol_max": null,
     "bb_width_max": 24.0,
     "vol_dry_max": 0.95,
-    "pre_rsi_min": 42.9,
-    "pre_rsi_max": 70.3,
-    "ma20_1d_dist_min": -1.8,
-    "ma20_1d_dist_max": 16.7,
+    "pre_rsi_min": 43.0,
+    "pre_rsi_max": 71.9,
+    "ma20_1d_dist_min": -1.5,
+    "ma20_1d_dist_max": 17.4,
     "rs_20d_min_delta": 4.0,
     "chg_min_delta": 1.0,
     "contrast_wins_n": 3,
@@ -295,60 +295,62 @@
     }
   },
   "walkforward_validation": {
-    "run_date": "2026-12-18",
+    "run_date": "2026-12-24",
     "days_replayed": 175,
-    "stocks_loaded": 534,
-    "real_supply_stocks": 534,
-    "train_period": "2026-04-06~2026-09-10",
+    "stocks_loaded": 531,
+    "real_supply_stocks": 531,
+    "train_period": "2026-04-10~2026-09-16",
     "purge_gap_days": 10,
-    "oos_period": "2026-09-29~2026-12-18",
-    "train_trades": 21,
-    "oos_trades": 17,
+    "oos_period": "2026-10-06~2026-12-24",
+    "train_trades": 18,
+    "oos_trades": 13,
     "baseline_oos_trades": 13,
     "train_metrics": {
-      "count": 21,
-      "win_rate_pct": 38.1,
-      "hit_10_rate": 28.6,
-      "hit_3r_rate": 19.0,
-      "expectancy_r": -0.026,
-      "profit_factor": 0.96,
-      "avg_win_r": 1.63,
-      "avg_loss_r": 1.05,
-      "avg_realized_pct": 0.19,
-      "avg_mfe": 11.7,
-      "max_drawdown_r": 9.04
+      "count": 18,
+      "win_rate_pct": 38.9,
+      "hit_10_rate": 27.8,
+      "hit_3r_rate": 22.2,
+      "expectancy_r": -0.093,
+      "profit_factor": 0.85,
+      "avg_win_r": 1.39,
+      "avg_loss_r": 1.04,
+      "avg_realized_pct": -0.48,
+      "avg_mfe": 12.32,
+      "max_drawdown_r": 9.05
     },
     "baseline_oos": {
       "count": 13,
-      "win_rate_pct": 7.7,
-      "hit_10_rate": 7.7,
-      "hit_3r_rate": 0.0,
-      "expectancy_r": -0.962,
-      "profit_factor": 0.03,
-      "avg_win_r": 0.36,
-      "avg_loss_r": 1.07,
-      "avg_realized_pct": -4.78,
-      "avg_mfe": 3.08,
-      "max_drawdown_r": 12.51
+      "win_rate_pct": 23.1,
+      "hit_10_rate": 23.1,
+      "hit_3r_rate": 7.7,
+      "expectancy_r": -0.625,
+      "profit_factor": 0.22,
+      "avg_win_r": 0.77,
+      "avg_loss_r": 1.04,
+      "avg_realized_pct": -2.96,
+      "avg_mfe": 5.29,
+      "max_drawdown_r": 8.55
     },
     "calibrated_oos": {
-      "count": 17,
-      "win_rate_pct": 5.9,
-      "hit_10_rate": 5.9,
-      "hit_3r_rate": 0.0,
-      "expectancy_r": -0.999,
-      "profit_factor": 0.02,
-      "avg_win_r": 0.36,
-      "avg_loss_r": 1.08,
-      "avg_realized_pct": -4.56,
-      "avg_mfe": 2.81,
-      "max_drawdown_r": 16.99
+      "count": 13,
+      "win_rate_pct": 15.4,
+      "hit_10_rate": 15.4,
+      "hit_3r_rate": 7.7,
+      "expectancy_r": -0.745,
+      "profit_factor": 0.17,
+      "avg_win_r": 0.98,
+      "avg_loss_r": 1.06,
+      "avg_realized_pct": -3.26,
+      "avg_mfe": 4.32,
+      "max_drawdown_r": 10.12
     },
     "oos_improved": false,
     "oos_degraded": false,
     "recommended_trailing_callback_pct": null,
     "train_learned_guards_count": 0,
     "train_promoted_track_d": [
+      "BB_EXTREME_SQUEEZE",
+      "MA_CONVERGENCE",
       "GAP_BREAKAWAY"
     ]
   },
@@ -363,7 +365,7 @@
       "execution_integrity_15": 10.0
     },
     "next_milestones": [
-      "Walk-Forward OOS 검증 표본·개선 확보(현재 17건)",
+      "Walk-Forward OOS 검증 표본·개선 확보(현재 13건)",
       "Phase 4 실측 SL/TP 전환(20/30건)",
       "Track D 정형 패턴 1개 이상 실전 승격"
     ]
@@ -639,16 +641,10 @@
       "promoted_track_d": [],
       "dynamic_dna_enabled": true,
       "phase4_active": false,
-      "adjustments": [
-        "Track D 대조 DNA 정밀 보정 (RS하한 델타 +4.0%p)",
-        "멀티차원 가드 차단 [MARKET|TRACK_D|KOSPI] (손실률 71% · E[R] -0.74 (유효표본 7.5))"
-      ]
+      "adjustments": []
     }
   ],
-  "last_adjustments": [
-    "Track D 대조 DNA 정밀 보정 (RS하한 델타 +4.0%p)",
-    "멀티차원 가드 차단 [MARKET|TRACK_D|KOSPI] (손실률 71% · E[R] -0.74 (유효표본 7.5))"
-  ],
+  "last_adjustments": [],
   "last_closing_briefing_date": "2026-12-24",
   "last_weekly_report_date": "2026-12-25"
 }
