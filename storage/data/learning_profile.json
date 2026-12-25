@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-24 15:54:24 KST",
+  "updated_at": "2026-12-25 16:25:45 KST",
   "learning_started_date": "2026-11-27",
   "learning_days": 27,
   "sample_counts": {
     "live_total": 28,
     "live_completed": 20,
     "live_winners": 5,
-    "sl_pending_autopsy": 1,
     "bootstrap_completed": 38,
     "effective_completed": 20,
     "effective_winners": 5,
+    "sl_pending_autopsy": 1,
     "cohort_mode": "LIVE_ONLY"
   },
   "adaptive_params": {
@@ -650,5 +650,5 @@
     "멀티차원 가드 차단 [MARKET|TRACK_D|KOSPI] (손실률 71% · E[R] -0.74 (유효표본 7.5))"
   ],
   "last_closing_briefing_date": "2026-12-24",
-  "last_weekly_report_date": "2026-12-18"
+  "last_weekly_report_date": "2026-12-25"
 }
