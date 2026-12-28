@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-28 09:15:57 KST",
+  "updated_at": "2026-12-28 09:19:08 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -10300,7 +10300,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.21,
-        "mae_pct": -2.98,
+        "mae_pct": -3.62,
         "max_r_multiple": 0.06,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -10318,7 +10318,16 @@
         "tp1_price": 255000,
         "trailing_armed": false,
         "trail_confirmed_high": 235500,
-        "trail_stop_price": 227000
+        "trail_stop_price": 227000,
+        "close_type": "STOP_LOSS",
+        "exit_price": 226500,
+        "realized_pct": -3.97,
+        "realized_r": -1.17,
+        "closed_at_kst": "2026-12-28 09:19 KST",
+        "stopped_out": true,
+        "sl_settled": true,
+        "sl_settled_date": "2026-12-28",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
