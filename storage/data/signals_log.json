@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-26 07:37:52 KST",
+  "updated_at": "2026-12-28 09:03:48 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -9224,9 +9224,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 5,
-        "mfe_pct": 0.0,
+        "mfe_pct": 2.89,
         "mae_pct": -4.34,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.67,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10024,7 +10024,7 @@
         "days_elapsed": 1,
         "mfe_pct": 5.16,
         "mae_pct": 0.53,
-        "max_r_multiple": 1.0,
+        "max_r_multiple": 1.21,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10300,7 +10300,7 @@
         "status": "ACTIVE",
         "days_elapsed": 0,
         "mfe_pct": 0.21,
-        "mae_pct": -0.64,
+        "mae_pct": -2.34,
         "max_r_multiple": 0.06,
         "hit_10pct": false,
         "hit_20pct": false,
