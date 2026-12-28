@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-28 15:53:44 KST",
+  "updated_at": "2026-12-29 07:44:00 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -10403,6 +10403,118 @@
           "윗꼬리 과다 (0.50 > 0.40)"
         ]
       }
+    },
+    {
+      "signal_id": "20261229_437730_B",
+      "signal_date": "2026-12-29",
+      "origin": "LIVE",
+      "market": "KOSDAQ",
+      "session": "PREMARKET",
+      "code": "437730",
+      "name": "삼현",
+      "track": "TRACK_B_PULLBACK",
+      "track_label": "Track B (기준봉 눌림목 재점화)",
+      "entry_price": 79700,
+      "max_entry_price": 79700,
+      "session_info": {
+        "session": "PREMARKET",
+        "captured_time_kst": "07:38 KST",
+        "regular_ref_date": "2026-12-28",
+        "regular_entry_price": 79700,
+        "max_entry_price": 79700,
+        "ext_ref_price": 79700,
+        "ext_gap_vs_regular_pct": 0.0,
+        "ext_market_code": "UN",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(프리장)"
+      },
+      "rr_geometry": {
+        "invalidation_ref_price": 75000,
+        "risk_pct": 5.9,
+        "nearest_resistance_price": null,
+        "clear_upside_pct": 30.0,
+        "projected_rr": 5.03,
+        "is_blue_sky": true,
+        "max_entry_price": 79700,
+        "structural_tp_levels": [
+          {
+            "level": 1,
+            "label": "TP1",
+            "price": 90900,
+            "pct": 14.1,
+            "r_mult": 2.38
+          },
+          {
+            "level": 2,
+            "label": "TP2",
+            "price": 100400,
+            "pct": 26.0,
+            "r_mult": 4.4
+          },
+          {
+            "level": 3,
+            "label": "TP3",
+            "price": 115600,
+            "pct": 45.0,
+            "r_mult": 7.64
+          }
+        ],
+        "tp_regime_mult": 1.0
+      },
+      "snapshot": {
+        "market": "KOSDAQ",
+        "sub_mode": "ANCHOR_PULLBACK",
+        "chg_pct": 2.57,
+        "marcap_uk": 25587.8,
+        "trading_val_uk": 504.1,
+        "turn_mc_pct": 1.97,
+        "turnover_override_used": false,
+        "atr14_pct": 8.36,
+        "rs_20d_diff": 27.69,
+        "rs_60d_diff": 74.98,
+        "vol_ratio_20d": 51.4,
+        "upper_wick_ratio": 0.397,
+        "flat_bar_pct": 0.0,
+        "weak_elastic_leader": false,
+        "ppo_1d": 8.95,
+        "ppo_1w": 15.48,
+        "weekly_tag": "1W PPO·10MA강세",
+        "mtf_status": "1W PPO·10MA강세 | 1W·1D검증(프리장)",
+        "orderflow_state": "NEUTRAL",
+        "orderflow_badge": "",
+        "exec_strength": null,
+        "program_net_qty": null,
+        "frgn_intraday_qty": null,
+        "intraday_buy_vol_pct": null,
+        "box_stealth_tags": [],
+        "intraday_vwap_ok": null,
+        "intraday_mss_5m_ok": null,
+        "frgn_today": 0,
+        "orgn_today": 0,
+        "frgn_3d": 113608,
+        "orgn_3d": -49383,
+        "obv_trend": "우상향",
+        "market_regime": "NORMAL",
+        "regime_reason": "정상/강세"
+      },
+      "tracking": {
+        "status": "ACTIVE",
+        "days_elapsed": 0,
+        "mfe_pct": 0.0,
+        "mae_pct": 0.0,
+        "max_r_multiple": 0.0,
+        "hit_10pct": false,
+        "hit_20pct": false,
+        "hit_30pct": false,
+        "hit_3r": false,
+        "closes": {
+          "d1": null,
+          "d3": null,
+          "d5": null,
+          "d7": null,
+          "d10": null
+        }
+      },
+      "error_tags": []
     }
   ]
 }
