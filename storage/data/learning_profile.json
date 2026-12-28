@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-28 15:00:10 KST",
+  "updated_at": "2026-12-28 15:54:12 KST",
   "learning_started_date": "2026-11-27",
-  "learning_days": 27,
+  "learning_days": 31,
   "sample_counts": {
     "live_total": 28,
     "live_completed": 20,
     "live_winners": 5,
+    "sl_pending_autopsy": 2,
     "bootstrap_completed": 38,
     "effective_completed": 20,
     "effective_winners": 5,
-    "sl_pending_autopsy": 1,
     "cohort_mode": "LIVE_ONLY"
   },
   "adaptive_params": {
@@ -41,13 +41,13 @@
   "demoted_track_d_since": {},
   "dynamic_dna_formula": {
     "enabled": true,
-    "sample_count": 400,
-    "missed_count": 396,
-    "launch_vol_min": 1.62,
+    "sample_count": 398,
+    "missed_count": 394,
+    "launch_vol_min": 1.61,
     "launch_vol_max": null,
     "bb_width_max": 24.0,
     "vol_dry_max": 0.95,
-    "pre_rsi_min": 43.0,
+    "pre_rsi_min": 43.4,
     "pre_rsi_max": 71.9,
     "ma20_1d_dist_min": -1.5,
     "ma20_1d_dist_max": 17.4,
@@ -56,62 +56,62 @@
     "contrast_wins_n": 3,
     "contrast_losses_n": 6,
     "dominant_tag": "SECTOR_SYNC",
-    "updated_date": "2026-12-24"
+    "updated_date": "2026-12-28"
   },
   "toxic_patterns": {
     "TRACK_B_PULLBACK|WEAK": {
       "count": 1,
-      "eff_n": 0.72,
-      "smoothed_loss_rate": 0.597,
+      "eff_n": 0.63,
+      "smoothed_loss_rate": 0.587,
       "expectancy_r": -1.06,
       "blocked": false,
-      "reason": "손실률 60% · E[R] -1.06 (유효표본 0.7)"
+      "reason": "손실률 59% · E[R] -1.06 (유효표본 0.6)"
     },
     "TRACK_D|NORMAL": {
       "count": 11,
-      "eff_n": 8.33,
-      "smoothed_loss_rate": 0.621,
+      "eff_n": 7.3,
+      "smoothed_loss_rate": 0.616,
       "expectancy_r": 0.137,
       "blocked": false,
-      "reason": "손실률 62% · E[R] +0.14 (유효표본 8.3)"
+      "reason": "손실률 62% · E[R] +0.14 (유효표본 7.3)"
     },
     "TRACK_A_VCP|NORMAL": {
       "count": 5,
-      "eff_n": 3.77,
+      "eff_n": 3.3,
       "smoothed_loss_rate": 0.501,
       "expectancy_r": -0.732,
       "blocked": false,
-      "reason": "손실률 50% · E[R] -0.73 (유효표본 3.8)"
+      "reason": "손실률 50% · E[R] -0.73 (유효표본 3.3)"
     },
     "TRACK_B_PULLBACK|NORMAL": {
       "count": 2,
-      "eff_n": 1.63,
-      "smoothed_loss_rate": 0.631,
+      "eff_n": 1.43,
+      "smoothed_loss_rate": 0.62,
       "expectancy_r": -0.635,
       "blocked": false,
-      "reason": "손실률 63% · E[R] -0.64 (유효표본 1.6)"
+      "reason": "손실률 62% · E[R] -0.64 (유효표본 1.4)"
     },
     "TRACK_C_TURNAROUND|WEAK": {
       "count": 1,
-      "eff_n": 0.91,
-      "smoothed_loss_rate": 0.581,
+      "eff_n": 0.79,
+      "smoothed_loss_rate": 0.573,
       "expectancy_r": -1.09,
       "blocked": false,
-      "reason": "손실률 58% · E[R] -1.09 (유효표본 0.9)"
+      "reason": "손실률 57% · E[R] -1.09 (유효표본 0.8)"
     }
   },
   "learned_guards": {
     "MARKET|TRACK_D|KOSPI": {
       "count": 9,
-      "eff_n": 7.49,
+      "eff_n": 6.78,
       "win_rate_pct": 22.2,
       "hit_3r_rate": 11.1,
       "expectancy_r": -0.743,
       "profit_factor": 0.3,
-      "smoothed_loss_rate": 0.706,
+      "smoothed_loss_rate": 0.7,
       "blocked": true,
-      "expires_date": "2027-01-14",
-      "reason": "손실률 71% · E[R] -0.74 (유효표본 7.5)"
+      "expires_date": "2027-01-18",
+      "reason": "손실률 70% · E[R] -0.74 (유효표본 6.8)"
     }
   },
   "feature_leaderboard": {
@@ -630,6 +630,21 @@
     },
     {
       "date": "2026-12-24",
+      "cohort_mode": "LIVE_ONLY",
+      "effective_completed": 20,
+      "effective_winners": 5,
+      "win_3r_rate": 10.0,
+      "expectancy_r": -0.279,
+      "profit_factor": 0.66,
+      "readiness_score": 56,
+      "avg_mfe": 9.63,
+      "promoted_track_d": [],
+      "dynamic_dna_enabled": true,
+      "phase4_active": false,
+      "adjustments": []
+    },
+    {
+      "date": "2026-12-28",
       "cohort_mode": "LIVE_ONLY",
       "effective_completed": 20,
       "effective_winners": 5,
