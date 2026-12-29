@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29 07:44:00 KST",
+  "updated_at": "2026-12-29 09:04:11 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -9230,9 +9230,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 6,
-        "mfe_pct": 0.0,
+        "mfe_pct": 2.89,
         "mae_pct": -4.34,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.67,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10054,7 +10054,7 @@
         "days_elapsed": 2,
         "mfe_pct": 5.16,
         "mae_pct": -2.97,
-        "max_r_multiple": 1.0,
+        "max_r_multiple": 1.21,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10204,7 +10204,7 @@
         "status": "ACTIVE",
         "days_elapsed": 1,
         "mfe_pct": 0.62,
-        "mae_pct": -0.93,
+        "mae_pct": -5.8,
         "max_r_multiple": 0.15,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -10224,9 +10224,9 @@
         "trail_confirmed_high": 4860,
         "trail_stop_price": 4635,
         "pre_mfe_mae_pct": -0.93,
-        "stopped_out": false,
+        "stopped_out": true,
         "stop_day": null,
-        "sl_settled": false,
+        "sl_settled": true,
         "early_completed": false,
         "daily_path": [
           [
@@ -10235,7 +10235,14 @@
             -0.93,
             -0.1
           ]
-        ]
+        ],
+        "close_type": "STOP_LOSS",
+        "exit_price": 4555,
+        "realized_pct": -6.04,
+        "realized_r": -1.5,
+        "closed_at_kst": "2026-12-29 09:04 KST",
+        "sl_settled_date": "2026-12-29",
+        "exit_alerted": true
       },
       "error_tags": [],
       "closing_audit": {
@@ -10499,9 +10506,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 0,
-        "mfe_pct": 0.0,
-        "mae_pct": 0.0,
-        "max_r_multiple": 0.0,
+        "mfe_pct": 0.25,
+        "mae_pct": -3.26,
+        "max_r_multiple": 0.04,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10512,7 +10519,13 @@
           "d5": null,
           "d7": null,
           "d10": null
-        }
+        },
+        "trailing_mode": "SIMPLE_100",
+        "trailing_callback_pct": 12.0,
+        "tp1_price": 90900,
+        "trailing_armed": false,
+        "trail_confirmed_high": 79900,
+        "trail_stop_price": 75000
       },
       "error_tags": []
     }
