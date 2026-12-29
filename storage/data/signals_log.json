@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29 14:55:51 KST",
+  "updated_at": "2026-12-29 14:59:39 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -9590,7 +9590,7 @@
         "trailing_callback_pct": 10.0,
         "tp1_price": 26800,
         "trailing_armed": true,
-        "trail_confirmed_high": 26900,
+        "trail_confirmed_high": 26901,
         "trail_stop_price": 24200,
         "pre_mfe_mae_pct": -0.4,
         "stopped_out": false,
