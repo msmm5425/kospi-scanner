@@ -2337,7 +2337,7 @@ def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) ->
     }
     msg_a = format_signal_message(sig_a)
     assert "⭐ [품질 A급 · 주도추세]" in msg_a
-    assert "참고 분할TP: TP1 6,970원(+10%, 본절보호) / TP2 7,390원(3R) ~ 7,610원(+20%) / 상단 8,240원(+30%)" in msg_a
+    assert "참고 분할TP: TP1 6,850원(+8%, 트레일링 -6% 개시) / TP2 7,390원(3R) ~ 7,610원(+20%) / 상단 8,240원(+30%)" in msg_a
 
     sig_weak = {
         "name": "한전산업",
@@ -2376,7 +2376,7 @@ def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) ->
     }
     msg_w = format_signal_message(sig_weak)
     assert "⚠️ [경계/관망]" in msg_w
-    assert "참고 분할TP: TP1 11,140원(+10%, 본절보호) / TP2 11,840원(3R, +16.9%) / 저항 12,430원(+22.7%)" in msg_w
+    assert "참고 분할TP: TP1 10,940원(+8%, 트레일링 -6% 개시) / TP2 11,840원(3R, +16.9%) / 저항 12,430원(+22.7%)" in msg_w
 
     # 2) Track D 이중 약체(일봉 PPO < 0 & 시총회전율 < 0.8%) 실시간 스캔 차단 검증
     dates = _trading_dates(160, end="2026-12-03")
@@ -3972,6 +3972,64 @@ def test_combo_a_filters_fixed_sl_cap_no_be_trailing_and_live_inheritance(tmp_pa
     assert inh_res["cohort_mode"] == "LIVE_ONLY"
     assert "TRACK_C_TURNAROUND" in inh_res["adaptive_params"]["disabled_tracks"]
     assert "GAP_BREAKAWAY" in inh_res["promoted_track_d_patterns"]
+
+    # 4) v1_legacy / v2_combo_a 세대(Epoch) 분리 + 정직 채점 정렬 검증
+    st_ep = StorageRepo(data_dir=tmp_path / "epoch_split")
+    for k in range(15):
+        st_ep.upsert_signal(
+            {
+                "signal_id": f"202612{(k % 15) + 1:02d}_{610000 + k}_C",
+                "signal_date": f"2026-12-{(k % 15) + 1:02d}",
+                "origin": "LIVE",
+                "strategy_epoch": "v1_legacy",
+                "market": "KOSPI",
+                "code": f"{610000 + k}",
+                "name": f"구세대C{k}",
+                "track": "TRACK_C_TURNAROUND",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.2},
+                "snapshot": {"market": "KOSPI", "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": True, "autopsy_type": "TOXIC_BREAKOUT", "mfe_pct": 1.0, "mae_pct": -6.0, "hit_10pct": False, "hit_3r": False, "realized_pct": -5.35, "realized_r": -1.07},
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    for k in range(10):
+        st_ep.upsert_signal(
+            {
+                "signal_id": f"202701{(k % 10) + 1:02d}_{620000 + k}_A",
+                "signal_date": f"2027-01-{(k % 10) + 1:02d}",
+                "origin": "LIVE",
+                "strategy_epoch": "v2_combo_a",
+                "market": "KOSDAQ",
+                "code": f"{620000 + k}",
+                "name": f"신세대A{k}",
+                "track": "TRACK_A_VCP",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.5},
+                "snapshot": {"market": "KOSDAQ", "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "mfe_pct": 15.0, "mae_pct": -1.0, "hit_10pct": True, "hit_3r": True, "realized_pct": 6.0, "realized_r": 1.2},
+                "error_tags": [],
+            }
+        )
+    lp_ep = st_ep.load_learning_profile()
+    lp_ep["walkforward_validation"] = {
+        "run_date": "2026-12-30",
+        "oos_trades": 3,
+        "baseline_oos": {"expectancy_r": 0.93},
+        "calibrated_oos": {"expectancy_r": 0.243},
+        "oos_improved": False,
+        "oos_degraded": False,
+        "real_supply_stocks": 529,
+    }
+    st_ep.save_learning_profile(lp_ep)
+    ep_res = run_auto_learning(storage=st_ep, as_of_date="2027-01-15")
+    assert ep_res["sample_counts"]["legacy_live_archived"] == 15
+    assert ep_res["sample_counts"]["live_completed"] == 10
+    assert ep_res["expectancy_metrics"]["live"]["expectancy_r"] == 1.2  # 구세대 -1.07R 오염 차단
+    assert "TRACK_C_TURNAROUND" in ep_res["adaptive_params"]["disabled_tracks"]  # 장기 독성 기억은 계승
+    assert ep_res["readiness_scorecard"]["breakdown"]["walkforward_oos_20"] == 11.0
+    assert ep_res["readiness_scorecard"]["breakdown"]["sample_depth_25"] == 10.0
+
 
 
 

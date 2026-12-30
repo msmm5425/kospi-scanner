@@ -132,25 +132,30 @@ def format_signal_message(signal: dict[str, Any]) -> str:
     tp_guide_line = ""
     if entry_p > 0 and inval_p > 0 and entry_p > inval_p:
         risk_krw = entry_p - inval_p
-        tp1_10_p = round_to_tick(entry_p * 1.10, mode="nearest")
+        tp1_pct_cfg = float(getattr(settings, "trailing_100_tp1_pct", 8.0))
+        cb_pct_cfg = float(getattr(settings, "trailing_100_callback_pct", 6.0))
+        use_be_cfg = bool(getattr(settings, "trailing_100_breakeven_floor", False))
+        tp1_label_pct = f"+{tp1_pct_cfg:g}%"
+        tp1_mode_tag = "본절보호" if use_be_cfg else f"트레일링 -{cb_pct_cfg:g}% 개시"
+        tp1_base_p = round_to_tick(entry_p * (1.0 + tp1_pct_cfg / 100.0), mode="nearest")
         tp_3r_p = round_to_tick(entry_p + (risk_krw * 3.0), mode="nearest")
         tp2_20_p = round_to_tick(entry_p * 1.20, mode="nearest")
         tp_3r_pct = round(((tp_3r_p - entry_p) / entry_p) * 100.0, 1)
         if not is_blue_sky and nearest_res is not None and int(round(float(nearest_res))) > entry_p:
             res_p = int(round(float(nearest_res)))
-            if tp_3r_p < tp1_10_p and tp1_10_p < res_p:
+            if tp_3r_p < tp1_base_p and tp1_base_p < res_p:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, 본절보호) / "
-                    f"TP2 {tp1_10_p:,}원(+10%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
+                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, {tp1_mode_tag}) / "
+                    f"TP2 {tp1_base_p:,}원({tp1_label_pct}) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
                 )
-            elif tp1_10_p < tp_3r_p < res_p:
+            elif tp1_base_p < tp_3r_p < res_p:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"• 참고 분할TP: TP1 {tp1_base_p:,}원({tp1_label_pct}, {tp1_mode_tag}) / "
                     f"TP2 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%) / 저항 {res_p:,}원(+{clear_up:.1f}%)\n"
                 )
-            elif tp1_10_p < res_p:
+            elif tp1_base_p < res_p:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"• 참고 분할TP: TP1 {tp1_base_p:,}원({tp1_label_pct}, {tp1_mode_tag}) / "
                     f"저항·목표 {res_p:,}원(+{clear_up:.1f}%)\n"
                 )
             else:
@@ -159,19 +164,19 @@ def format_signal_message(signal: dict[str, Any]) -> str:
                 )
         else:
             tp3_p = round_to_tick(entry_p * 1.30, mode="nearest")
-            if tp_3r_p < tp1_10_p:
+            if tp_3r_p < tp1_base_p:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, 본절보호) / "
-                    f"TP2 {tp1_10_p:,}원(+10%) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
+                    f"• 참고 분할TP: TP1 {tp_3r_p:,}원(3R, +{tp_3r_pct:.1f}%, {tp1_mode_tag}) / "
+                    f"TP2 {tp1_base_p:,}원({tp1_label_pct}) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
                 )
             elif tp_3r_p <= tp2_20_p:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"• 참고 분할TP: TP1 {tp1_base_p:,}원({tp1_label_pct}, {tp1_mode_tag}) / "
                     f"TP2 {tp_3r_p:,}원(3R) ~ {tp2_20_p:,}원(+20%) / 상단 {tp3_p:,}원(+30%)\n"
                 )
             else:
                 tp_guide_line = (
-                    f"• 참고 분할TP: TP1 {tp1_10_p:,}원(+10%, 본절보호) / "
+                    f"• 참고 분할TP: TP1 {tp1_base_p:,}원({tp1_label_pct}, {tp1_mode_tag}) / "
                     f"TP2 {tp2_20_p:,}원(+20%) ~ {tp_3r_p:,}원(3R) / 상단 {tp3_p:,}원(+30%)\n"
                 )
 

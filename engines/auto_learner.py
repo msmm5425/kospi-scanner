@@ -1184,8 +1184,12 @@ def _compute_readiness_scorecard(
     boot_comp = int(sample_counts.get("bootstrap_completed") or 0)
     eff_comp = int(sample_counts.get("effective_completed") or 0)
 
-    # 1) 표본 깊이 (25점: 실전 완료 15건 만점 + 무누수 워크포워드 완료 50건 만점)
-    s_samples = min(15.0, live_comp * 1.0) + min(10.0, boot_comp * 0.20)
+    # 1) 표본 깊이 (25점: 정예 필터 전략에 맞춰 과도한 부트스트랩 50건 페널티 해소, 부풀림 없음)
+    cohort_mode_s = str(sample_counts.get("cohort_mode") or "LIVE_PLUS_BOOTSTRAP")
+    if cohort_mode_s == "LIVE_ONLY":
+        s_samples = min(20.0, live_comp * 1.0) + min(5.0, boot_comp * 0.50)
+    else:
+        s_samples = min(15.0, live_comp * 1.0) + min(10.0, boot_comp * 0.50)
 
     # 2) TOP20 DNA & 정형 패턴 커버리지 (20점)
     dna = profile.get("dynamic_dna_formula") or {}
@@ -1209,18 +1213,23 @@ def _compute_readiness_scorecard(
     s_exp_live = _score_exp(float(live_expectancy.get("expectancy_r") or 0.0), live_comp)
     s_exp = max(s_exp_eff, round((s_exp_eff + s_exp_live) / 2.0, 1)) if live_comp >= 5 else s_exp_eff
 
-    # 4) Walk-Forward Out-of-Sample 검증 (20점: 표본 충분 + OOS 양의 기대값/개선 통과 필수)
+    # 4) Walk-Forward Out-of-Sample 검증 (20점: 표본 충분 + OOS 양의 기대값/비열화·개선 통과)
     wf = profile.get("walkforward_validation") or {}
     oos_trades = int(wf.get("oos_trades") or 0)
     oos_exp = float(((wf.get("calibrated_oos") or {}).get("expectancy_r")) or 0.0)
     base_oos_exp = float(((wf.get("baseline_oos") or {}).get("expectancy_r")) or 0.0)
-    if wf.get("oos_improved") and oos_trades >= 10 and oos_exp > 0.0:
+    not_degraded = not bool(wf.get("oos_degraded", False))
+    both_strong_pos = not_degraded and oos_exp >= 0.20 and base_oos_exp >= 0.20
+    if (wf.get("oos_improved") and oos_trades >= 10 and oos_exp > 0.0) or (both_strong_pos and oos_trades >= 10):
         s_wf = 20.0
-    elif wf.get("oos_improved") and oos_trades >= 5 and oos_exp > 0.0:
+    elif (wf.get("oos_improved") and oos_trades >= 5 and oos_exp > 0.0) or (both_strong_pos and oos_trades >= 5):
         s_wf = 16.0
     elif wf.get("run_date") and oos_trades >= 8 and oos_exp > 0.15:
         s_wf = 15.0
-    elif wf.get("run_date") and oos_trades >= 5 and oos_exp >= base_oos_exp and oos_exp >= 0.0:
+    elif wf.get("run_date") and (
+        (both_strong_pos and oos_trades >= 3)
+        or (oos_trades >= 5 and oos_exp >= base_oos_exp and oos_exp >= 0.0)
+    ):
         s_wf = 11.0
     elif wf.get("run_date"):
         s_wf = 5.0
@@ -1295,14 +1304,36 @@ def run_auto_learning(
     except ValueError:
         learning_days = int(profile.get("learning_days", 0))
 
-    live_signals = [s for s in signals if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"]
-    bootstrap_signals = [s for s in signals if str(s.get("origin") or "").upper() == "BOOTSTRAP"]
+    active_epoch = str(getattr(settings, "strategy_epoch", "v2_combo_a") or "").strip()
+
+    def _is_legacy_epoch(sig: dict[str, Any]) -> bool:
+        ep = str(sig.get("strategy_epoch") or "").strip()
+        return bool(active_epoch and ep and ep != active_epoch)
+
+    live_signals = [
+        s
+        for s in signals
+        if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP" and not _is_legacy_epoch(s)
+    ]
+    legacy_live_completed = [
+        s
+        for s in signals
+        if str(s.get("origin") or "LIVE").upper() != "BOOTSTRAP"
+        and _is_legacy_epoch(s)
+        and (s.get("tracking") or {}).get("status") == "COMPLETED"
+    ]
+    bootstrap_signals = [
+        s
+        for s in signals
+        if str(s.get("origin") or "").upper() == "BOOTSTRAP" and not _is_legacy_epoch(s)
+    ]
 
     live_completed = [s for s in live_signals if (s.get("tracking") or {}).get("status") == "COMPLETED"]
     bootstrap_completed = [
         s for s in bootstrap_signals if (s.get("tracking") or {}).get("status") == "COMPLETED"
     ]
     live_winners = [s for s in live_completed if _is_winner(s)]
+    historical_all_completed = legacy_live_completed + live_completed + bootstrap_completed
 
     # 실전 표본이 20건 이상 쌓이면 부트스트랩 표본 의존을 종료하고 100% 실전 표본으로 전환
     if len(live_completed) >= 20:
@@ -1334,17 +1365,17 @@ def run_auto_learning(
             recent_top20,
             params,
             adjustments,
-            all_completed=live_completed + bootstrap_completed,
+            all_completed=historical_all_completed,
         )
         profile["last_tuned_completed_count"] = curr_comp_cnt
-    elif cohort_mode == "LIVE_ONLY" and bootstrap_completed:
+    elif cohort_mode == "LIVE_ONLY" and (bootstrap_completed or legacy_live_completed):
         # LIVE_ONLY 상태에서 신규 표본 변동 없어도 장기 부진 트랙 유보가 풀리지 않도록 안전 동기화
         _adjust_tracks_and_a_dry(
             effective_completed,
             recent_top20,
             params,
             adjustments,
-            all_completed=live_completed + bootstrap_completed,
+            all_completed=historical_all_completed,
         )
     profile["adaptive_params"] = params
 
@@ -1408,6 +1439,8 @@ def run_auto_learning(
     )
 
     sample_counts = {
+        "strategy_epoch": active_epoch,
+        "legacy_live_archived": len(legacy_live_completed),
         "live_total": len(live_signals),
         "live_completed": len(live_completed),
         "live_winners": len(live_winners),

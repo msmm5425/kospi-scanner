@@ -126,6 +126,7 @@ class Settings:
     min_atr14_pct: float = 3.0                   # 최소 14일 ATR(%) — 저변동성(<3%) 거북이 종목 차단
     block_weak_regime_entries: bool = True       # 약세장(WEAK) 레짐 신규 진입 차단
     enable_track_c: bool = False                 # Track C 기본 비활성 (구조적 출혈 구간 차단)
+    strategy_epoch: str = "v2_combo_a"           # 현재 전략 세대 태그 (구 전략 v1_legacy와 학습 코호트 분리)
     weak_regime_index_drop_pct: float = -2.0
     index_bars: int = 100
     ohlcv_bars: int = 150

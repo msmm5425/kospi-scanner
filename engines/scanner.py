@@ -151,6 +151,7 @@ def _build_signal_record(
         "signal_id": sig_id,
         "signal_date": signal_date,
         "origin": origin,
+        "strategy_epoch": str(getattr(settings, "strategy_epoch", "v2_combo_a")),
         "market": mkt_norm,
         "session": str(sess.get("session") or "REGULAR"),
         "code": code,
