@@ -306,47 +306,53 @@ def test_rr_geometry_blue_sky_and_resistance_rejection() -> None:
     assert pb_rr_blocked["clear_upside_pct"] < 10.0
 
 
-def test_scanner_tracks_cooldown_and_weak_regime(tmp_path, monkeypatch) -> None:
+def test_scanner_tracks_cooldown_and_weak_regime(tmp_path) -> None:
     # 레거시 약세장 태깅 및 Track C 경로 검증을 위해 해당 테스트 범위에서만 임시 허용
-    monkeypatch.setattr(settings, "block_weak_regime_entries", False)
-    monkeypatch.setattr(settings, "enable_track_c", True)
-    dates = _trading_dates(160, end="2026-11-20")
-    df_a = _make_track_a_vcp_df(dates)
-    df_b = _make_track_b_pullback_df(dates)
-    df_c = _make_track_c_turnaround_df(dates)
+    orig_block_weak = settings.block_weak_regime_entries
+    orig_enable_c = settings.enable_track_c
+    object.__setattr__(settings, "block_weak_regime_entries", False)
+    object.__setattr__(settings, "enable_track_c", True)
+    try:
+        dates = _trading_dates(160, end="2026-11-20")
+        df_a = _make_track_a_vcp_df(dates)
+        df_b = _make_track_b_pullback_df(dates)
+        df_c = _make_track_c_turnaround_df(dates)
 
-    # Track C는 상단 공간 120일 고점(44,000원 vs ~29,400원 = +49%) 열려 있어 1:3 충분
-    universe = [
-        {"code": "100010", "name": "알파테스트", "marcap": 600_000_000_000, "trading_val": float(df_a.iloc[-1]["amount"]), "price": float(df_a.iloc[-1]["close"]), "chg_pct": 4.5},
-        {"code": "100020", "name": "베타테스트", "marcap": 400_000_000_000, "trading_val": float(df_b.iloc[-1]["amount"]), "price": float(df_b.iloc[-1]["close"]), "chg_pct": 4.5},
-        {"code": "100030", "name": "감마테스트", "marcap": 300_000_000_000, "trading_val": float(df_c.iloc[-1]["amount"]), "price": float(df_c.iloc[-1]["close"]), "chg_pct": 4.5},
-    ]
-    sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4, "intraday_pending": False}
-    provider = MockProvider(
-        universe=universe,
-        ohlcv_map={"100010": df_a, "100020": df_b, "100030": df_c},
-        supply_map={"100010": sup_good, "100020": sup_good, "100030": sup_good},
-        index_df=_make_index_df(dates, weak=True),
-    )
+        # Track C는 상단 공간 120일 고점(44,000원 vs ~29,400원 = +49%) 열려 있어 1:3 충분
+        universe = [
+            {"code": "100010", "name": "알파테스트", "marcap": 600_000_000_000, "trading_val": float(df_a.iloc[-1]["amount"]), "price": float(df_a.iloc[-1]["close"]), "chg_pct": 4.5},
+            {"code": "100020", "name": "베타테스트", "marcap": 400_000_000_000, "trading_val": float(df_b.iloc[-1]["amount"]), "price": float(df_b.iloc[-1]["close"]), "chg_pct": 4.5},
+            {"code": "100030", "name": "감마테스트", "marcap": 300_000_000_000, "trading_val": float(df_c.iloc[-1]["amount"]), "price": float(df_c.iloc[-1]["close"]), "chg_pct": 4.5},
+        ]
+        sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4, "intraday_pending": False}
+        provider = MockProvider(
+            universe=universe,
+            ohlcv_map={"100010": df_a, "100020": df_b, "100030": df_c},
+            supply_map={"100010": sup_good, "100020": sup_good, "100030": sup_good},
+            index_df=_make_index_df(dates, weak=True),
+        )
 
-    store = StorageRepo(data_dir=tmp_path)
-    now_intraday = datetime(2026, 11, 20, 14, 0, tzinfo=KST)
-    res = run_scan(provider=provider, storage=store, now_kst=now_intraday, send_notifications=False)
-    tracks_found = {s["code"]: s["track"] for s in res["signals"]}
-    assert tracks_found["100010"] == "TRACK_A_VCP"
-    assert tracks_found["100020"] == "TRACK_B_PULLBACK"
-    assert tracks_found["100030"] == "TRACK_C_TURNAROUND"
+        store = StorageRepo(data_dir=tmp_path)
+        now_intraday = datetime(2026, 11, 20, 14, 0, tzinfo=KST)
+        res = run_scan(provider=provider, storage=store, now_kst=now_intraday, send_notifications=False)
+        tracks_found = {s["code"]: s["track"] for s in res["signals"]}
+        assert tracks_found["100010"] == "TRACK_A_VCP"
+        assert tracks_found["100020"] == "TRACK_B_PULLBACK"
+        assert tracks_found["100030"] == "TRACK_C_TURNAROUND"
 
-    # 약세장 태깅 및 텔레그램 배너 검증
-    sig_a = next(s for s in res["signals"] if s["code"] == "100010")
-    assert sig_a["snapshot"]["market_regime"] == "WEAK"
-    msg = format_signal_message(sig_a)
-    assert "[지수 약세 주의]" in msg
+        # 약세장 태깅 및 텔레그램 배너 검증
+        sig_a = next(s for s in res["signals"] if s["code"] == "100010")
+        assert sig_a["snapshot"]["market_regime"] == "WEAK"
+        msg = format_signal_message(sig_a)
+        assert "[지수 약세 주의]" in msg
 
-    # 즉시 재스캔 시 5거래일 쿨다운 작동 확인
-    res2 = run_scan(provider=provider, storage=store, now_kst=now_intraday, send_notifications=False)
-    assert res2["stats"]["cooldown_skipped"] == 3
-    assert res2["stats"]["matched_count"] == 0
+        # 즉시 재스캔 시 5거래일 쿨다운 작동 확인
+        res2 = run_scan(provider=provider, storage=store, now_kst=now_intraday, send_notifications=False)
+        assert res2["stats"]["cooldown_skipped"] == 3
+        assert res2["stats"]["matched_count"] == 0
+    finally:
+        object.__setattr__(settings, "block_weak_regime_entries", orig_block_weak)
+        object.__setattr__(settings, "enable_track_c", orig_enable_c)
 
 
 def test_error_log_top20_and_weekly_report(tmp_path) -> None:
@@ -1367,9 +1373,8 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
     assert ((st_c - float(st_res["invalidation_raw"])) / st_c * 100.0) <= settings.track_a_max_risk_pct
 
 
-def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path, monkeypatch) -> None:
+def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path) -> None:
     from notify.telegram_bot import format_scan_diagnostic_summary
-    monkeypatch.setattr(settings, "block_weak_regime_entries", False)
     from providers.kis_provider import KISProvider
     from providers.naver_fallback import fetch_naver_index_ohlcv, fetch_naver_market_universe
 
@@ -1468,13 +1473,18 @@ def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path, monke
         index_df=_make_index_df(dates, weak=False),       # KOSPI 정상
         kosdaq_index_df=_make_index_df(dates, weak=True), # KOSDAQ 약세
     )
-    res = run_scan(
-        provider=p_dual,
-        storage=StorageRepo(data_dir=tmp_path),
-        now_kst=datetime(2026, 11, 27, 15, 35, tzinfo=KST),
-        dry_run=True,
-        send_notifications=False,
-    )
+    orig_block_weak = settings.block_weak_regime_entries
+    object.__setattr__(settings, "block_weak_regime_entries", False)
+    try:
+        res = run_scan(
+            provider=p_dual,
+            storage=StorageRepo(data_dir=tmp_path),
+            now_kst=datetime(2026, 11, 27, 15, 35, tzinfo=KST),
+            dry_run=True,
+            send_notifications=False,
+        )
+    finally:
+        object.__setattr__(settings, "block_weak_regime_entries", orig_block_weak)
     assert res["stats"]["pre_filtered_out"] == 1
     assert res["stats"]["matched_count"] == 1
     sig = res["signals"][0]
@@ -2057,7 +2067,7 @@ def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
             o, c, h, l, v = 29_400.0, 29_100.0, 29_500.0, 29_000.0, 120_000.0
         elif i < n - 4:
             c = 29_700.0 + (150.0 if i % 3 == 0 else -100.0)
-            o, h, l, v = c * 0.992, 30_450.0, 29_150.0, 85_000.0
+            o, h, l, v = c * 0.992, 30_350.0, 29_150.0, 85_000.0
         elif i in (n - 4, n - 3):
             c = 29_200.0 if i == n - 4 else 29_050.0
             o, h, l, v = c + 150.0, c + 650.0, c - 30.0, 75_000.0
@@ -2065,8 +2075,8 @@ def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
             # SFP 스윕: 29,000 전저점을 28,800(-0.69%) 이탈 후 50%+ 아래꼬리로 방어
             o, c, h, l, v = 29_100.0, 29_050.0, 29_200.0, 28_800.0, 110_000.0
         else:
-            # 당일 반전: 29,050 -> 30,650 (+5.5%) 전저점·20MA 동시 탈환 & 블루스카이
-            o, c, h, l, v = 29_100.0, 30_650.0, 30_750.0, 29_050.0, 260_000.0
+            # 당일 반전: 29,050 -> 30,450 (+4.8%) 전저점·20MA 동시 탈환 & 블루스카이 (1R 5.89% <= 6.0%)
+            o, c, h, l, v = 29_100.0, 30_450.0, 30_550.0, 29_050.0, 260_000.0
         rows_e.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_e = pd.DataFrame(rows_e)
 
@@ -3957,7 +3967,7 @@ def test_combo_a_filters_fixed_sl_cap_no_be_trailing_and_live_inheritance(tmp_pa
         {"date": "2026-12-20", "code": f"{800000 + i}", "tags": ["GAP_BREAKAWAY"], "rr_viable_1to3": (i < 11)}
         for i in range(44)  # 11/44 = 25.0% (>= 22% & >= 15회 & >= 10회)
     ]
-    st_inh.save_pattern_doc({"schema_version": 1, "updated_at": "2026-12-30", "patterns": pat_entries})
+    st_inh.append_pattern_entries(pat_entries)
     inh_res = run_auto_learning(storage=st_inh, as_of_date="2026-12-30")
     assert inh_res["cohort_mode"] == "LIVE_ONLY"
     assert "TRACK_C_TURNAROUND" in inh_res["adaptive_params"]["disabled_tracks"]
