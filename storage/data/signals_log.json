@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-30 14:00:19 KST",
+  "updated_at": "2026-12-30 15:53:47 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -9238,11 +9238,11 @@
         "regime_reason": "정상/강세"
       },
       "tracking": {
-        "status": "ACTIVE",
-        "days_elapsed": 7,
-        "mfe_pct": 2.89,
+        "status": "COMPLETED",
+        "days_elapsed": 8,
+        "mfe_pct": 0.0,
         "mae_pct": -4.34,
-        "max_r_multiple": 0.67,
+        "max_r_multiple": 0.0,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -9264,7 +9264,7 @@
         "stopped_out": true,
         "stop_day": 5,
         "sl_settled": true,
-        "early_completed": false,
+        "early_completed": true,
         "daily_path": [
           [
             -1.0,
@@ -9307,10 +9307,27 @@
             2.11,
             -1.56,
             2.11
+          ],
+          [
+            2.0,
+            2.11,
+            0.22,
+            1.56
           ]
-        ]
+        ],
+        "close_type": "STOP_LOSS",
+        "exit_price": 8600,
+        "realized_pct": -4.69,
+        "realized_r": -1.08,
+        "autopsy_done": true,
+        "autopsy_type": "NEUTRAL_CHOP",
+        "autopsy_rebound_from_entry_pct": 2.11,
+        "autopsy_rebound_from_sl_pct": 6.74,
+        "autopsy_drop_from_sl_pct": 0.0
       },
-      "error_tags": []
+      "error_tags": [
+        "D1_FAILED_FOLLOWTHROUGH"
+      ]
     },
     {
       "signal_id": "20261217_067280_A",
@@ -9587,7 +9604,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 6,
+        "days_elapsed": 7,
         "mfe_pct": 8.47,
         "mae_pct": -0.4,
         "max_r_multiple": 2.62,
@@ -9599,7 +9616,7 @@
           "d1": 24700,
           "d3": 25600,
           "d5": 25200,
-          "d7": null,
+          "d7": 26250,
           "d10": null
         },
         "trailing_mode": "SIMPLE_100",
@@ -9649,6 +9666,12 @@
             8.47,
             3.23,
             4.64
+          ],
+          [
+            4.64,
+            6.25,
+            3.02,
+            5.85
           ]
         ],
         "tp1_alerted": true
@@ -9749,7 +9772,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 5,
+        "days_elapsed": 6,
         "mfe_pct": 7.16,
         "mae_pct": -0.73,
         "max_r_multiple": 1.26,
@@ -9805,6 +9828,12 @@
             5.32,
             0.73,
             3.67
+          ],
+          [
+            5.05,
+            7.16,
+            3.58,
+            6.42
           ]
         ]
       },
@@ -9917,7 +9946,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 5,
+        "days_elapsed": 6,
         "mfe_pct": 2.3,
         "mae_pct": -2.61,
         "max_r_multiple": 0.44,
@@ -9973,6 +10002,12 @@
             0.21,
             -1.88,
             -0.21
+          ],
+          [
+            -0.42,
+            1.46,
+            -1.15,
+            0.31
           ]
         ]
       },
@@ -10086,10 +10121,10 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 3,
+        "days_elapsed": 4,
         "mfe_pct": 5.16,
         "mae_pct": -2.97,
-        "max_r_multiple": 1.21,
+        "max_r_multiple": 1.0,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10130,6 +10165,12 @@
             2.02,
             -1.78,
             1.9
+          ],
+          [
+            0.83,
+            3.5,
+            0.83,
+            2.61
           ]
         ]
       },
@@ -10243,9 +10284,9 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 0.62,
-        "mae_pct": -5.9,
+        "mae_pct": -6.0,
         "max_r_multiple": 0.15,
         "hit_10pct": false,
         "hit_20pct": false,
@@ -10253,7 +10294,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 4825,
-          "d3": null,
+          "d3": 4600,
           "d5": null,
           "d7": null,
           "d10": null
@@ -10281,6 +10322,12 @@
             -1.86,
             -5.9,
             -5.28
+          ],
+          [
+            -4.97,
+            -3.73,
+            -6.0,
+            -4.76
           ]
         ],
         "close_type": "STOP_LOSS",
@@ -10401,7 +10448,7 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 2,
+        "days_elapsed": 3,
         "mfe_pct": 0.0,
         "mae_pct": -5.74,
         "max_r_multiple": 0.0,
@@ -10411,7 +10458,7 @@
         "hit_3r": false,
         "closes": {
           "d1": 223500,
-          "d3": null,
+          "d3": 228500,
           "d5": null,
           "d7": null,
           "d10": null
@@ -10446,6 +10493,12 @@
             -3.51,
             -5.11,
             -3.62
+          ],
+          [
+            -4.68,
+            -1.49,
+            -4.68,
+            -2.77
           ]
         ]
       },
@@ -10558,16 +10611,16 @@
       },
       "tracking": {
         "status": "ACTIVE",
-        "days_elapsed": 0,
+        "days_elapsed": 1,
         "mfe_pct": 2.13,
-        "mae_pct": -3.26,
+        "mae_pct": -3.01,
         "max_r_multiple": 0.36,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": null,
+          "d1": 79000,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -10578,7 +10631,20 @@
         "tp1_price": 90900,
         "trailing_armed": false,
         "trail_confirmed_high": 81400,
-        "trail_stop_price": 75000
+        "trail_stop_price": 75000,
+        "pre_mfe_mae_pct": -3.01,
+        "stopped_out": false,
+        "stop_day": null,
+        "sl_settled": false,
+        "early_completed": false,
+        "daily_path": [
+          [
+            -0.75,
+            2.13,
+            -3.01,
+            -0.88
+          ]
+        ]
       },
       "error_tags": [],
       "closing_audit": {
