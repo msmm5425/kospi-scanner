@@ -233,6 +233,8 @@ def evaluate_rr_geometry(
             "passed": len(failed) == 0,
             "reject_reason": failed[0] if failed else "",
             "failed_reasons": failed,
+            "invalidation_ref_price": inval_tick,
+            "risk_pct": risk_pct,
             "max_entry_price": max_entry_price,
             "nearest_resistance_price": nearest_res,
             "clear_upside_pct": clear_upside_pct,

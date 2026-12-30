@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from config.settings import KST
+from config.settings import KST, settings
 from engines.error_log import update_error_logs
 from engines.scanner import run_scan
 from engines.top20_analyzer import analyze_top20
@@ -150,9 +150,9 @@ def _make_track_c_turnaround_df(dates: list[str]) -> pd.DataFrame:
             if i == n - 35:
                 o, h, l, c, v = 28_000.0, 30_000.0, 27_900.0, 28_300.0, 50_000.0
             elif i % 2 == 1:
-                o, h, l, c, v = 28_100.0, 28_900.0, 27_600.0, 28_400.0, 95_000.0
+                o, h, l, c, v = 28_100.0, 28_650.0, 27_650.0, 28_400.0, 95_000.0
             else:
-                o, h, l, c, v = 28_400.0, 28_900.0, 27_600.0, 28_050.0, 25_000.0
+                o, h, l, c, v = 28_400.0, 28_650.0, 27_650.0, 28_050.0, 25_000.0
         else:
             # 당일: 40일 고점(30,000)은 아래이나 60MA 돌파 + 거래량 200%+
             prev_c = rows[-1]["close"]
@@ -1157,7 +1157,7 @@ def test_parallel_scanner_early_safety_filter_and_kis_thread_safety(monkeypatch)
     from types import SimpleNamespace
 
     import providers.kis_provider as kis_mod
-    from config.settings import KST
+    from config.settings import KST, settings
     from engines.scanner import run_scan
     from providers.kis_provider import KISProvider
 
@@ -2057,16 +2057,16 @@ def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
             o, c, h, l, v = 29_400.0, 29_100.0, 29_500.0, 29_000.0, 120_000.0
         elif i < n - 4:
             c = 29_700.0 + (150.0 if i % 3 == 0 else -100.0)
-            o, h, l, v = c * 0.998, 30_350.0, 29_150.0, 85_000.0
+            o, h, l, v = c * 0.992, 30_450.0, 29_150.0, 85_000.0
         elif i in (n - 4, n - 3):
             c = 29_200.0 if i == n - 4 else 29_050.0
-            o, h, l, v = c + 150.0, c + 200.0, c - 30.0, 75_000.0
+            o, h, l, v = c + 150.0, c + 650.0, c - 30.0, 75_000.0
         elif i == n - 2:
             # SFP 스윕: 29,000 전저점을 28,800(-0.69%) 이탈 후 50%+ 아래꼬리로 방어
-            o, c, h, l, v = 29_100.0, 29_050.0, 29_150.0, 28_800.0, 110_000.0
+            o, c, h, l, v = 29_100.0, 29_050.0, 29_200.0, 28_800.0, 110_000.0
         else:
-            # 당일 반전: 29,050 -> 30,550 (+5.2%) 전저점·20MA 동시 탈환 & 블루스카이
-            o, c, h, l, v = 29_100.0, 30_550.0, 30_650.0, 29_050.0, 260_000.0
+            # 당일 반전: 29,050 -> 30,650 (+5.5%) 전저점·20MA 동시 탈환 & 블루스카이
+            o, c, h, l, v = 29_100.0, 30_650.0, 30_750.0, 29_050.0, 260_000.0
         rows_e.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_e = pd.DataFrame(rows_e)
 
@@ -3302,18 +3302,18 @@ def test_jan1_precision_auto_learning_walkforward_and_guards(tmp_path) -> None:
         "error_tags": [],
     }
     bars_hold = [
-        {"time": f"09{m:02d}00", "open": 17_400, "high": 17_550, "low": 17_300, "close": 17_450, "volume": 1000}
+        {"time": f"09{m:02d}00", "open": 17_950, "high": 18_100, "low": 17_850, "close": 18_000, "volume": 1000}
         for m in range(5)
     ]
     res_arm = evaluate_active_position(
         signal=prev_tp1_sig,
-        safety={"price": 17_450, "open": 17_400, "high": 17_550, "low": 17_300},
+        safety={"price": 18_000, "open": 17_950, "high": 18_100, "low": 17_850},
         df_1m=pd.DataFrame(bars_hold),
         now_kst=datetime(2026, 12, 17, 15, 35, tzinfo=KST),
     )
     assert res_arm["changed"] is True
     assert res_arm["signal"]["tracking"]["trailing_armed"] is True
-    assert res_arm["signal"]["tracking"]["trail_stop_price"] >= 17_050  # 18,951 * 0.90 = 17,055 -> 17,050
+    assert res_arm["signal"]["tracking"]["trail_stop_price"] >= 17_700  # 18,951 * (1 - 0.064) = 17,738 -> 17,730
     assert any(e["event_type"] == "TP1_TRAILING_ARMED" for e in res_arm["events"])
     assert res_arm["signal"]["tracking"]["status"] == "ACTIVE"
 
