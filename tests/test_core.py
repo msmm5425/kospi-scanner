@@ -1402,7 +1402,7 @@ def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path) -> No
                                 "fluctuationsRatio": "4.2",
                                 "accumulatedTradingVolumeRaw": "300000",
                                 "accumulatedTradingValueRaw": "45000000000",
-                                "marketValueRaw": "14000000000000",
+                                "marketValueRaw": "2400000000000",  # 2.4조 (KOSDAQ 1,000억~3조 범위)
                             },
                             {
                                 "itemCode": "999990",
