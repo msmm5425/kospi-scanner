@@ -149,6 +149,20 @@ def evaluate_common_gate(
     vol_ratio_20d = round((float(row["volume"]) / vol_ma20_ref) * 100.0, 1) if vol_ma20_ref > 0 else 0.0
     atr14_pct = round(float(row["atr14_pct"]), 2) if pd.notna(row.get("atr14_pct")) else 0.0
 
+    # 조합 A 핵심 누수 차단: 약세장(WEAK) 진입 차단 · 시총 상한(3조) · 최소 변동성(ATR14 >= 3.0%)
+    if bool(getattr(settings, "block_weak_regime_entries", False)) and regime_info["market_regime"] == "WEAK":
+        failed.append(f"약세장 신규진입 차단 ({regime_info['reason']})")
+    max_cap_krw = (
+        int(getattr(settings, "kosdaq_max_marcap_krw", 3_000_000_000_000))
+        if str(market or "KOSPI").upper() == "KOSDAQ"
+        else int(getattr(settings, "max_marcap_krw", 3_000_000_000_000))
+    )
+    if marcap_krw > 0 and max_cap_krw > 0 and marcap_krw > max_cap_krw:
+        failed.append(f"초대형주 시총 상한 초과 ({marcap_krw / 1e12:.2f}조 > {max_cap_krw / 1e12:.1f}조)")
+    min_atr14 = float(getattr(settings, "min_atr14_pct", 0.0) or 0.0)
+    if min_atr14 > 0.0 and atr14_pct > 0.0 and atr14_pct < min_atr14:
+        failed.append(f"변동성(ATR14) 부족 ({atr14_pct:.2f}% < {min_atr14:.1f}%)")
+
     rs_only_failed = len(failed) == 1 and str(failed[0]).startswith("상대강도 열위")
     return {
         "passed": len(failed) == 0,

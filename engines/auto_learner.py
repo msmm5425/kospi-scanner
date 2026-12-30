@@ -366,6 +366,7 @@ def _adjust_tracks_and_a_dry(
     recent_top20: list[dict[str, Any]],
     params: dict[str, Any],
     adjustments: list[str],
+    all_completed: list[dict[str, Any]] | None = None,
 ) -> None:
     if len(effective_completed) < MIN_EFFECTIVE_SAMPLES:
         return
@@ -376,41 +377,51 @@ def _adjust_tracks_and_a_dry(
 
     main_tracks = ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND")
     underperforming_main: list[tuple[float, float, str]] = []
+    hist_pool = all_completed if all_completed is not None else effective_completed
 
     for tr in ("TRACK_A_VCP", "TRACK_B_PULLBACK", "TRACK_C_TURNAROUND", "TRACK_E_SFP", "TRACK_D"):
         tr_comp = [s for s in effective_completed if _track_group(s.get("track", "")) == tr]
-        if len(tr_comp) < 6:
+        # LIVE_ONLY 전환 직후 해당 트랙의 LIVE 표본이 부족(<8건)할 때는 장기(180일+실전) 출혈 기억을 계승해 재진입 폭주를 방지
+        eval_comp = tr_comp
+        inherited_hist = False
+        if len(tr_comp) < 8 and hist_pool is not effective_completed:
+            tr_hist = [s for s in hist_pool if _track_group(s.get("track", "")) == tr]
+            if len(tr_hist) >= 12:
+                eval_comp = tr_hist
+                inherited_hist = True
+        if len(eval_comp) < 6:
             continue
 
-        tr_exp = compute_expectancy_metrics(tr_comp)
+        tr_exp = compute_expectancy_metrics(eval_comp)
         tr_3r_rate = tr_exp["hit_3r_rate"]
         tr_avg_mfe = tr_exp["avg_mfe"]
         tr_exp_r = tr_exp["expectancy_r"]
-        tr_losses = [s for s in tr_comp if not _is_winner(s)]
+        tr_losses = [s for s in eval_comp if not _is_winner(s)]
         early_breach_cnt = sum(
             1 for s in tr_losses if "RISK_BREACHED_EARLY" in (s.get("error_tags") or [])
         )
         early_rate = (early_breach_cnt / len(tr_losses)) if tr_losses else 0.0
 
-        curr_rm = float(risk_mults.get(tr, 1.0))
-        if early_breach_cnt >= 2 and early_rate >= 0.40:
-            new_rm = _clamp(curr_rm - 0.05, 0.80, 1.0)
-            if new_rm != curr_rm:
+        if not inherited_hist:
+            curr_rm = float(risk_mults.get(tr, 1.0))
+            if early_breach_cnt >= 2 and early_rate >= 0.40:
+                new_rm = _clamp(curr_rm - 0.05, 0.80, 1.0)
+                if new_rm != curr_rm:
+                    risk_mults[tr] = new_rm
+                    adjustments.append(
+                        f"{tr} 1R 허용폭 축소 ({curr_rm:.2f}x->{new_rm:.2f}x, 조기이탈 {early_rate * 100:.0f}%)"
+                    )
+            elif (tr_3r_rate >= 35.0 or tr_exp_r >= 0.40) and curr_rm < 1.0:
+                new_rm = _clamp(curr_rm + 0.02, 0.80, 1.0)
                 risk_mults[tr] = new_rm
-                adjustments.append(
-                    f"{tr} 1R 허용폭 축소 ({curr_rm:.2f}x->{new_rm:.2f}x, 조기이탈 {early_rate * 100:.0f}%)"
-                )
-        elif (tr_3r_rate >= 35.0 or tr_exp_r >= 0.40) and curr_rm < 1.0:
-            new_rm = _clamp(curr_rm + 0.02, 0.80, 1.0)
-            risk_mults[tr] = new_rm
 
-        # 실측 3R + 기대값(E[R]) 결합 트랙 가중치 [0.70, 1.25]
-        raw_w = 0.78 + (tr_3r_rate / 150.0) + max(-0.20, min(0.30, tr_exp_r * 0.25))
-        weights[tr] = _clamp(raw_w, 0.70, 1.25)
+            # 실측 3R + 기대값(E[R]) 결합 트랙 가중치 [0.70, 1.25]
+            raw_w = 0.78 + (tr_3r_rate / 150.0) + max(-0.20, min(0.30, tr_exp_r * 0.25))
+            weights[tr] = _clamp(raw_w, 0.70, 1.25)
 
         if (
             tr in main_tracks
-            and len(tr_comp) >= 12
+            and len(eval_comp) >= 12
             and tr_3r_rate < 10.0
             and (
                 (tr_avg_mfe < 4.0 and tr_exp_r < -0.15)
@@ -533,9 +544,10 @@ def _update_track_d_promotions(
         )
         strict_promo = meta["count"] >= 4 and meta["rr_viable"] >= 3 and viable_rate >= 0.60
         volume_promo = (
-            meta["count"] >= 10
-            and meta["rr_viable"] >= 6
-            and viable_rate >= 0.30
+            (
+                (meta["count"] >= 10 and meta["rr_viable"] >= 6 and viable_rate >= 0.30)
+                or (meta["count"] >= 15 and meta["rr_viable"] >= 10 and viable_rate >= 0.22)
+            )
             and (pat_hist_exp is None or pat_hist_exp["count"] < 4 or pat_hist_exp["expectancy_r"] >= 0.0)
         )
         if (strict_promo or volume_promo) and not hist_toxic:
@@ -1054,18 +1066,18 @@ def _optimize_phase4_paths(
 
     best_cb = base_cb
     best_exp_r = -999.0
-    for cand_cb in (8.0, 9.0, 10.0, 11.0, 12.0):
+    for cand_cb in (5.0, 6.0, 7.0, 8.0, 9.0, 10.0):
         cand_r = _eval_cohort(use_p4_sl=True, cb_val=cand_cb, tp1_val=tp1_pct)
         if cand_r > best_exp_r:
             best_exp_r = cand_r
             best_cb = cand_cb
 
-    # Empirical Bayes 축소(Shrinkage): 표본이 적을수록 기본 콜백(10%) 쪽으로 안정 수축
+    # Empirical Bayes 축소(Shrinkage): 표본이 적을수록 기본 콜백(6%) 쪽으로 안정 수축
     shrink_w = len(path_sigs) / (len(path_sigs) + 20.0)
     shrunk_cb = _clamp(
         shrink_w * best_cb + (1.0 - shrink_w) * base_cb,
-        float(getattr(settings, "trailing_100_min_callback_pct", 8.0)),
-        float(getattr(settings, "trailing_100_max_callback_pct", 12.0)),
+        float(getattr(settings, "trailing_100_min_callback_pct", 6.0)),
+        float(getattr(settings, "trailing_100_max_callback_pct", 8.0)),
         digits=1,
     )
     final_exp_r = _eval_cohort(use_p4_sl=True, cb_val=shrunk_cb, tp1_val=tp1_pct)
@@ -1117,7 +1129,7 @@ def _update_phase4_policy(
             w_tr = len(tr_win_maes) / (len(tr_win_maes) + 6.0)
             sl_by_track[tr] = _clamp(w_tr * tr_raw + (1.0 - w_tr) * default_sl, -6.5, -3.0)
 
-    tp1 = _clamp(max(10.0, float(np.percentile(winner_mfes, 25))), 10.0, 15.0, digits=1)
+    tp1 = _clamp(max(8.0, float(np.percentile(winner_mfes, 25))), 8.0, 14.0, digits=1)
     tp2 = _clamp(max(tp1 + 5.0, float(np.percentile(winner_mfes, 50))), 16.0, 25.0, digits=1)
     tp3 = _clamp(max(tp2 + 8.0, float(np.percentile(winner_mfes, 75))), 25.0, 40.0, digits=1)
 
@@ -1317,8 +1329,23 @@ def run_auto_learning(
     if curr_comp_cnt >= MIN_EFFECTIVE_SAMPLES and curr_comp_cnt != last_tuned_cnt:
         _adjust_wick_and_rr(effective_completed, recent_top20, params, adjustments)
         _adjust_weak_regime(effective_completed, params, adjustments)
-        _adjust_tracks_and_a_dry(effective_completed, recent_top20, params, adjustments)
+        _adjust_tracks_and_a_dry(
+            effective_completed,
+            recent_top20,
+            params,
+            adjustments,
+            all_completed=live_completed + bootstrap_completed,
+        )
         profile["last_tuned_completed_count"] = curr_comp_cnt
+    elif cohort_mode == "LIVE_ONLY" and bootstrap_completed:
+        # LIVE_ONLY 상태에서 신규 표본 변동 없어도 장기 부진 트랙 유보가 풀리지 않도록 안전 동기화
+        _adjust_tracks_and_a_dry(
+            effective_completed,
+            recent_top20,
+            params,
+            adjustments,
+            all_completed=live_completed + bootstrap_completed,
+        )
     profile["adaptive_params"] = params
 
     _update_track_d_promotions(

@@ -48,6 +48,8 @@ def _evaluate_candidate_tracks(
     """우선순위 Track A -> B -> C -> E -> D 전 트랙을 평가해 통과 후보 목록 전체와 진단 목록을 반환."""
     adaptive = adaptive_params or {}
     disabled = {str(t).upper() for t in (adaptive.get("disabled_tracks") or [])}
+    if not bool(getattr(settings, "enable_track_c", False)):
+        disabled.add("TRACK_C_TURNAROUND")
     dry_max = adaptive.get("track_a_dry_vol_ratio_max")
 
     passed_list: list[dict[str, Any]] = []
@@ -325,6 +327,13 @@ def run_scan(
         marcap = float(item.get("marcap", 0.0))
         u_tval = float(item.get("trading_val", 0.0))
         u_chg = float(item.get("chg_pct", 0.0))
+
+        max_cap_krw = (
+            settings.kosdaq_max_marcap_krw if item_market == "KOSDAQ" else settings.max_marcap_krw
+        )
+        if marcap > 0 and max_cap_krw > 0 and marcap > max_cap_krw:
+            stats["pre_filtered_out"] += 1
+            continue
 
         # 유니버스 스냅샷 단계 사전 가지치기 (시총 대비 회전율 예외 포함, 불필요한 API 호출 절감)
         u_turn_mc_pct = (u_tval / marcap) * 100.0 if (u_tval > 0 and marcap > 0) else 0.0

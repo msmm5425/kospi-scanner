@@ -35,14 +35,15 @@ def _calc_tp1_price(signal: dict[str, Any]) -> int:
     inval_p = int(round(float(rr.get("invalidation_ref_price") or 0)))
     if entry_p <= 0:
         return 0
-    struct_tps = rr.get("structural_tp_levels") or []
-    if struct_tps and isinstance(struct_tps[0], dict) and int(struct_tps[0].get("price") or 0) > entry_p:
-        return int(struct_tps[0]["price"])
-
     regime = str((signal.get("snapshot") or {}).get("market_regime") or "NORMAL").upper()
     tp_mult = float(getattr(settings, "weak_regime_tp_mult", 0.78)) if regime == "WEAK" else 1.0
-    tp1_pct = float(getattr(settings, "trailing_100_tp1_pct", 10.0)) * tp_mult
+    tp1_pct = float(getattr(settings, "trailing_100_tp1_pct", 8.0)) * tp_mult
     tp1_by_pct = round_to_tick(entry_p * (1.0 + tp1_pct / 100.0), mode="nearest")
+
+    struct_tps = rr.get("structural_tp_levels") or []
+    if struct_tps and isinstance(struct_tps[0], dict) and int(struct_tps[0].get("price") or 0) > entry_p:
+        return max(entry_p + 1, min(int(struct_tps[0]["price"]), tp1_by_pct))
+
     if inval_p > 0 and entry_p > inval_p:
         r_mult = float(getattr(settings, "trailing_100_tp1_r_mult", 2.5)) * tp_mult
         tp1_by_r = round_to_tick(entry_p + (entry_p - inval_p) * r_mult, mode="nearest")
@@ -54,17 +55,17 @@ def _calc_trailing_callback_pct(
     signal: dict[str, Any],
     learning_profile: dict[str, Any] | None = None,
 ) -> float:
-    base_cb = float(getattr(settings, "trailing_100_callback_pct", 10.0))
+    base_cb = float(getattr(settings, "trailing_100_callback_pct", 6.0))
     p4 = (learning_profile or {}).get("phase4_policy") or {}
     if p4.get("phase4_active") and p4.get("optimal_trailing_callback_pct") is not None:
         try:
             base_cb = float(p4["optimal_trailing_callback_pct"])
         except (TypeError, ValueError):
             pass
-    lo_cb = float(getattr(settings, "trailing_100_min_callback_pct", 8.0))
-    hi_cb = float(getattr(settings, "trailing_100_max_callback_pct", 12.0))
+    lo_cb = float(getattr(settings, "trailing_100_min_callback_pct", 6.0))
+    hi_cb = float(getattr(settings, "trailing_100_max_callback_pct", 8.0))
     atr_pct = float((signal.get("snapshot") or {}).get("atr14_pct") or 0.0)
-    raw = max(base_cb, atr_pct * 2.0) if atr_pct > 0 else base_cb
+    raw = max(base_cb, atr_pct * 1.5) if atr_pct > 0 else base_cb
     return round(max(lo_cb, min(hi_cb, raw)), 2)
 
 
@@ -132,9 +133,15 @@ def evaluate_active_position(
     inval_p = float(rr.get("invalidation_ref_price") or 0.0)
     p4_sl = float(((signal.get("phase4_sl_tp") or {}).get("sl_price")) or 0.0)
     init_stop_p = max(inval_p, p4_sl) if (inval_p > 0 and p4_sl > 0) else (inval_p or p4_sl)
+    sl_cap_pct = float(getattr(settings, "max_sl_cap_pct", 0.0) or 0.0)
+    if sl_cap_pct > 0.0 and entry_p > 0 and init_stop_p > 0:
+        cap_stop_p = float(round_to_tick(entry_p * (1.0 - sl_cap_pct / 100.0), mode="up"))
+        if cap_stop_p > init_stop_p and cap_stop_p < entry_p:
+            init_stop_p = cap_stop_p
     risk_pct = float(rr.get("risk_pct") or 0.0)
-    if risk_pct <= 0 and entry_p > 0 and init_stop_p > 0 and entry_p > init_stop_p:
-        risk_pct = round(((entry_p - init_stop_p) / entry_p) * 100.0, 2)
+    if entry_p > 0 and init_stop_p > 0 and entry_p > init_stop_p:
+        eff_r_pct = round(((entry_p - init_stop_p) / entry_p) * 100.0, 2)
+        risk_pct = eff_r_pct if (risk_pct <= 0 or eff_r_pct < risk_pct) else risk_pct
 
     tr = dict(signal.get("tracking") or {})
     if entry_p <= 0 or init_stop_p <= 0 or tr.get("status") != "ACTIVE":
@@ -198,7 +205,7 @@ def evaluate_active_position(
         armed = True
         raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
         mfe_prev = ((conf_high - entry_p) / entry_p) * 100.0
-        if mfe_prev >= (callback_pct + 1.5):
+        if bool(getattr(settings, "trailing_100_breakeven_floor", False)) and mfe_prev >= (callback_pct + 1.5):
             raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
         trail_stop = max(trail_stop, init_stop_p, raw_ts)
         if not tr.get("tp1_alerted"):
@@ -239,7 +246,7 @@ def evaluate_active_position(
                     armed = True
                     raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
                     mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
-                    if mfe_now >= (callback_pct + 1.5):
+                    if bool(getattr(settings, "trailing_100_breakeven_floor", False)) and mfe_now >= (callback_pct + 1.5):
                         raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
                     trail_stop = max(trail_stop, init_stop_p, raw_ts)
                     if not tr.get("tp1_alerted"):
@@ -267,7 +274,7 @@ def evaluate_active_position(
                     conf_high = b_h
                     raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
                     mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
-                    if mfe_now >= (callback_pct + 1.5):
+                    if bool(getattr(settings, "trailing_100_breakeven_floor", False)) and mfe_now >= (callback_pct + 1.5):
                         raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
                     trail_stop = max(trail_stop, raw_ts)
 

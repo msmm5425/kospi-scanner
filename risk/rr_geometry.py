@@ -205,6 +205,15 @@ def evaluate_rr_geometry(
     if projected_rr < eff_min_rr:
         failed.append(f"예상 손익비 미달 (1:{projected_rr:.2f} < 1:{eff_min_rr:.1f})")
 
+    # 조합 A 손절선 1R 고정 상한 캡(-5.0%): 진입 기하학 검증 통과 시 실전 손절선을 최대 -5%로 고정 캡
+    sl_cap_pct = float(getattr(settings, "max_sl_cap_pct", 0.0) or 0.0)
+    if not failed and sl_cap_pct > 0.0 and risk_pct > sl_cap_pct:
+        cap_inval = round_to_tick(entry_tick * (1.0 - sl_cap_pct / 100.0), mode="up")
+        if cap_inval > inval_tick and cap_inval < entry_tick:
+            inval_tick = cap_inval
+            risk_pct = round(((entry_tick - inval_tick) / entry_tick) * 100.0, 2)
+            projected_rr = min(10.0, round(net_upside_pct / risk_pct, 2)) if risk_pct > 0 else projected_rr
+
     structural_tp_levels = compute_structural_tp_levels(
         df=df,
         entry_tick=entry_tick,

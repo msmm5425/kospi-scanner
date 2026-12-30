@@ -38,12 +38,14 @@ def simulate_daily_trade_outcome(
             "trailing_armed": False,
         }
 
-    eff_cb = max(5.0, min(20.0, float(callback_pct or 10.0)))
+    eff_cb = max(4.0, min(20.0, float(callback_pct or getattr(settings, "trailing_100_callback_pct", 6.0))))
     trail_mult = 1.0 - (eff_cb / 100.0)
     armed = False
     conf_high = entry_p
     trail_stop = max(0.0, float(stop_p))
-    eff_tp1 = float(tp1_p) if float(tp1_p or 0.0) > entry_p else entry_p * 1.10
+    default_tp1_mult = 1.0 + float(getattr(settings, "trailing_100_tp1_pct", 8.0)) / 100.0
+    eff_tp1 = float(tp1_p) if float(tp1_p or 0.0) > entry_p else entry_p * default_tp1_mult
+    use_be_floor = bool(getattr(settings, "trailing_100_breakeven_floor", False))
 
     close_type = "TIME_EXIT_D10"
     exit_price = float(post_df.iloc[-1]["close"])
@@ -66,7 +68,7 @@ def simulate_daily_trade_outcome(
                 armed = True
                 raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
                 mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
-                if mfe_now >= (eff_cb + 1.5):
+                if use_be_floor and mfe_now >= (eff_cb + 1.5):
                     raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
                 trail_stop = max(trail_stop, stop_p, raw_ts)
         else:
@@ -81,7 +83,7 @@ def simulate_daily_trade_outcome(
                 conf_high = b_h
                 raw_ts = round_to_tick(conf_high * trail_mult, mode="down")
                 mfe_now = ((conf_high - entry_p) / entry_p) * 100.0
-                if mfe_now >= (eff_cb + 1.5):
+                if use_be_floor and mfe_now >= (eff_cb + 1.5):
                     raw_ts = max(raw_ts, round_to_tick(entry_p * 1.005, mode="up"))
                 trail_stop = max(trail_stop, raw_ts)
     else:
@@ -104,8 +106,8 @@ def simulate_from_daily_path(
     daily_path: list[list[float]],
     risk_pct: float,
     sl_pct_override: float | None = None,
-    tp1_pct: float = 10.0,
-    callback_pct: float = 10.0,
+    tp1_pct: float = 8.0,
+    callback_pct: float = 6.0,
     friction_pct: float = _KRX_FRICTION_PCT,
 ) -> dict[str, Any]:
     """저장된 상대 수익률 경로([[o%, h%, l%, c%], ...])로 SL/트레일링 콜백 기대값(R)을 무누수 재시뮬레이션한다."""
@@ -113,10 +115,14 @@ def simulate_from_daily_path(
         return {"realized_pct": 0.0, "realized_r": 0.0, "close_type": "EMPTY"}
 
     eff_sl_pct = -abs(float(risk_pct))
+    sl_cap = float(getattr(settings, "max_sl_cap_pct", 0.0) or 0.0)
+    if sl_cap > 0.0:
+        eff_sl_pct = max(eff_sl_pct, -abs(sl_cap))
     if sl_pct_override is not None:
         eff_sl_pct = max(eff_sl_pct, -abs(float(sl_pct_override)))
     eff_tp1_pct = max(5.0, float(tp1_pct))
-    eff_cb = max(5.0, min(20.0, float(callback_pct)))
+    eff_cb = max(4.0, min(20.0, float(callback_pct)))
+    use_be_floor = bool(getattr(settings, "trailing_100_breakeven_floor", False))
     armed = False
     peak_mult = 1.0
     trail_stop_pct = eff_sl_pct
@@ -137,7 +143,7 @@ def simulate_from_daily_path(
             if h_p >= eff_tp1_pct:
                 armed = True
                 raw_stop_pct = (peak_mult * (1.0 - eff_cb / 100.0) - 1.0) * 100.0
-                if (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
+                if use_be_floor and (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
                     raw_stop_pct = max(raw_stop_pct, 0.5)
                 trail_stop_pct = max(trail_stop_pct, eff_sl_pct, raw_stop_pct)
         else:
@@ -148,7 +154,7 @@ def simulate_from_daily_path(
             if (1.0 + h_p / 100.0) > peak_mult:
                 peak_mult = 1.0 + h_p / 100.0
                 raw_stop_pct = (peak_mult * (1.0 - eff_cb / 100.0) - 1.0) * 100.0
-                if (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
+                if use_be_floor and (peak_mult - 1.0) * 100.0 >= (eff_cb + 1.5):
                     raw_stop_pct = max(raw_stop_pct, 0.5)
                 trail_stop_pct = max(trail_stop_pct, raw_stop_pct)
 
@@ -315,6 +321,14 @@ def update_error_logs(
         inval_p = float(rr.get("invalidation_ref_price") or 0.0)
         p4_sl = float(((sig.get("phase4_sl_tp") or {}).get("sl_price")) or 0.0)
         stop_p = max(inval_p, p4_sl) if (inval_p > 0 and p4_sl > 0) else (inval_p or p4_sl)
+        sl_cap_pct = float(getattr(settings, "max_sl_cap_pct", 0.0) or 0.0)
+        if sl_cap_pct > 0.0 and entry_p > 0 and stop_p > 0:
+            cap_stop_p = float(round_to_tick(entry_p * (1.0 - sl_cap_pct / 100.0), mode="up"))
+            if cap_stop_p > stop_p and cap_stop_p < entry_p:
+                stop_p = cap_stop_p
+                eff_r_pct = round(((entry_p - stop_p) / entry_p) * 100.0, 2)
+                if eff_r_pct > 0:
+                    risk_pct = min(risk_pct, eff_r_pct)
 
         # 시그널 발생일로부터 경과일 기반으로 충분한 bars 동적 확보 (60일 초과 장기 체류 절단 방지)
         need_bars = 60

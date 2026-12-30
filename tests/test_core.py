@@ -48,21 +48,21 @@ def _make_track_a_vcp_df(dates: list[str]) -> pd.DataFrame:
     for i, dt in enumerate(dates):
         if i < n - 26:
             c = base + (i * 75.0)
-            o = c * 0.992
-            h = c * 1.014
-            l = c * 0.986
+            o = c * 0.990
+            h = c * 1.024
+            l = c * 0.976
             v = 100_000.0
         elif i < n - 6:
-            # 직전 20일: 상대적으로 넓은 변동폭(~3.2%) + 피벗 고점 형성
+            # 직전 20일: 상대적으로 넓은 변동폭(~4.8%) + 피벗 고점 형성 (ATR14 >= 3.0%)
             c = base + (i * 75.0)
-            o = c * 0.99
-            h = c * 1.018
-            l = c * 0.986
+            o = c * 0.988
+            h = c * 1.025
+            l = c * 0.976
             v = 110_000.0
         elif i < n - 1:
             # 직전 5일: 일중 변동폭 극수축(~1.0%) + 거래량 고갈(40% 이하)
             pivot_ref = base + ((n - 7) * 75.0)
-            c = pivot_ref * 1.005
+            c = pivot_ref * 1.012
             o = c * 0.997
             h = c * 1.005
             l = c * 0.995
@@ -99,7 +99,7 @@ def _make_track_b_pullback_df(dates: list[str]) -> pd.DataFrame:
     for i, dt in enumerate(dates):
         if i < anchor_idx:
             c = 30_000.0 + i * 20.0
-            o, h, l = c * 0.992, c * 1.012, c * 0.988
+            o, h, l = c * 0.985, c * 1.024, c * 0.976
             v = 80_000.0
         elif i == anchor_idx:
             prev_c = rows[-1]["close"]
@@ -150,9 +150,9 @@ def _make_track_c_turnaround_df(dates: list[str]) -> pd.DataFrame:
             if i == n - 35:
                 o, h, l, c, v = 28_000.0, 30_000.0, 27_900.0, 28_300.0, 50_000.0
             elif i % 2 == 1:
-                o, h, l, c, v = 28_100.0, 28_500.0, 27_900.0, 28_400.0, 95_000.0
+                o, h, l, c, v = 28_100.0, 28_900.0, 27_600.0, 28_400.0, 95_000.0
             else:
-                o, h, l, c, v = 28_400.0, 28_500.0, 27_900.0, 28_050.0, 25_000.0
+                o, h, l, c, v = 28_400.0, 28_900.0, 27_600.0, 28_050.0, 25_000.0
         else:
             # 당일: 40일 고점(30,000)은 아래이나 60MA 돌파 + 거래량 200%+
             prev_c = rows[-1]["close"]
@@ -306,7 +306,10 @@ def test_rr_geometry_blue_sky_and_resistance_rejection() -> None:
     assert pb_rr_blocked["clear_upside_pct"] < 10.0
 
 
-def test_scanner_tracks_cooldown_and_weak_regime(tmp_path) -> None:
+def test_scanner_tracks_cooldown_and_weak_regime(tmp_path, monkeypatch) -> None:
+    # 레거시 약세장 태깅 및 Track C 경로 검증을 위해 해당 테스트 범위에서만 임시 허용
+    monkeypatch.setattr(settings, "block_weak_regime_entries", False)
+    monkeypatch.setattr(settings, "enable_track_c", True)
     dates = _trading_dates(160, end="2026-11-20")
     df_a = _make_track_a_vcp_df(dates)
     df_b = _make_track_b_pullback_df(dates)
@@ -644,7 +647,7 @@ def test_track_d_execution_and_walkforward_bootstrap(tmp_path) -> None:
     for i, dt in enumerate(dates):
         if i < len(dates) - 1:
             c = 20_000.0 + (i * 20.0)
-            gap_rows.append({"date": dt, "open": c * 0.996, "high": c * 1.008, "low": c * 0.992, "close": c, "volume": 80_000.0, "amount": c * 80_000.0})
+            gap_rows.append({"date": dt, "open": c * 0.992, "high": c * 1.020, "low": c * 0.980, "close": c, "volume": 80_000.0, "amount": c * 80_000.0})
         else:
             prev_c = gap_rows[-1]["close"]
             o = round_to_tick(prev_c * 1.035)
@@ -1364,8 +1367,9 @@ def test_quant_relaxed_thresholds_capture_real_breakouts() -> None:
     assert ((st_c - float(st_res["invalidation_raw"])) / st_c * 100.0) <= settings.track_a_max_risk_pct
 
 
-def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path) -> None:
+def test_kosdaq_dual_market_universe_index_and_liquidity_cutoffs(tmp_path, monkeypatch) -> None:
     from notify.telegram_bot import format_scan_diagnostic_summary
+    monkeypatch.setattr(settings, "block_weak_regime_entries", False)
     from providers.kis_provider import KISProvider
     from providers.naver_fallback import fetch_naver_index_ohlcv, fetch_naver_market_universe
 
@@ -2053,7 +2057,7 @@ def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
             o, c, h, l, v = 29_400.0, 29_100.0, 29_500.0, 29_000.0, 120_000.0
         elif i < n - 4:
             c = 29_700.0 + (150.0 if i % 3 == 0 else -100.0)
-            o, h, l, v = c * 0.998, 30_200.0, 29_350.0, 85_000.0
+            o, h, l, v = c * 0.998, 30_350.0, 29_150.0, 85_000.0
         elif i in (n - 4, n - 3):
             c = 29_200.0 if i == n - 4 else 29_050.0
             o, h, l, v = c + 150.0, c + 200.0, c - 30.0, 75_000.0
@@ -2061,8 +2065,8 @@ def test_track_e_sfp_floor_reversal_and_rs_only_bypass(tmp_path) -> None:
             # SFP 스윕: 29,000 전저점을 28,800(-0.69%) 이탈 후 50%+ 아래꼬리로 방어
             o, c, h, l, v = 29_100.0, 29_050.0, 29_150.0, 28_800.0, 110_000.0
         else:
-            # 당일 반전: 29,050 -> 30,450 (+4.8%) 전저점·20MA 동시 탈환 & 블루스카이
-            o, c, h, l, v = 29_100.0, 30_450.0, 30_550.0, 29_050.0, 260_000.0
+            # 당일 반전: 29,050 -> 30,550 (+5.2%) 전저점·20MA 동시 탈환 & 블루스카이
+            o, c, h, l, v = 29_100.0, 30_550.0, 30_650.0, 29_050.0, 260_000.0
         rows_e.append({"date": dt, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": float(v), "amount": float(c * v)})
     df_e = pd.DataFrame(rows_e)
 
@@ -2383,9 +2387,9 @@ def test_signal_quality_grade_tp_guide_and_track_d_dual_weak_filter(tmp_path) ->
             c = 11_700.0 - (step * 160.0)
             o, h, l, v = c + 80.0, c + 110.0, c - 60.0, 70_000.0
         elif i < n - 1:
-            # 횡보 바닥(이평 역배열 + PPO < 0)
+            # 횡보 바닥(이평 역배열 + PPO < 0, ATR14 >= 3.0%)
             c = 9_800.0 + (20.0 if i % 2 == 0 else -20.0)
-            o, h, l, v = c - 20.0, c + 50.0, c - 50.0, 65_000.0
+            o, h, l, v = c - 20.0, c + 170.0, c - 170.0, 65_000.0
         else:
             # GAP_BREAKAWAY 충족 반등이지만 거래대금 16억 / 시총 4,000억(회전율 0.40% < 0.8%) & ppo_1d < 0
             prev_c = rows_dw[-1]["close"]
@@ -3832,6 +3836,133 @@ def test_walkforward_intraday_cutoff_and_realistic_autopsy_guards(tmp_path) -> N
     assert res["toxic_patterns"]["TRACK_D|NORMAL"]["blocked"] is False
     assert res["learned_guards"].get("MARKET|TRACK_C_TURNAROUND|KOSPI", {}).get("blocked") is True
     assert "MARKET|TRACK_D|KOSDAQ" not in res["learned_guards"]
+
+
+def test_combo_a_filters_fixed_sl_cap_no_be_trailing_and_live_inheritance(tmp_path) -> None:
+    from engines.auto_learner import run_auto_learning
+    from engines.error_log import simulate_from_daily_path
+    from engines.position_tracker import _calc_tp1_price, _calc_trailing_callback_pct, evaluate_active_position
+    from risk.rr_geometry import evaluate_rr_geometry
+    from strategies.common_gate import evaluate_common_gate
+
+    dates = _trading_dates(160, end="2026-12-30")
+    df_a = _make_track_a_vcp_df(dates)
+    df_c = _make_track_c_turnaround_df(dates)
+    sup_good = {"frgn_today": 10_000, "orgn_today": 15_000, "frgn_3d": 40_000, "orgn_3d": 30_000, "total_5d": 90_000, "pos_days_5d": 4, "intraday_pending": False}
+
+    # 1) 조합 A 기본 필터 검증: WEAK 레짐 차단, 초대형주(3조+) 차단, 저변동성(ATR<3%) 차단, Track C 비활성
+    gate_weak = evaluate_common_gate(compute_indicators(df_a), _make_index_df(dates, weak=True), trading_val=5e9, marcap_krw=5e11)
+    assert gate_weak["passed"] is False and any("약세장" in r for r in gate_weak["failed_reasons"])
+
+    gate_mega = evaluate_common_gate(compute_indicators(df_a), _make_index_df(dates, weak=False), trading_val=5e9, marcap_krw=5_000_000_000_000)
+    assert gate_mega["passed"] is False and any("시총 상한" in r for r in gate_mega["failed_reasons"])
+
+    df_turtle = df_a.copy()
+    for idx_t in range(len(df_turtle) - 25, len(df_turtle) - 1):
+        cc = float(df_turtle.loc[idx_t, "close"])
+        df_turtle.loc[idx_t, ["open", "high", "low"]] = [cc * 0.998, cc * 1.005, cc * 0.995]
+    gate_low_atr = evaluate_common_gate(compute_indicators(df_turtle), _make_index_df(dates, weak=False), trading_val=5e9, marcap_krw=5e11)
+    assert gate_low_atr["passed"] is False and any("ATR14" in r for r in gate_low_atr["failed_reasons"])
+
+    prov_c = MockProvider(
+        universe=[{"code": "100030", "name": "트랙C테스트", "marcap": 300_000_000_000, "trading_val": float(df_c.iloc[-1]["amount"]), "price": float(df_c.iloc[-1]["close"]), "chg_pct": 4.5}],
+        ohlcv_map={"100030": df_c},
+        supply_map={"100030": sup_good},
+        index_df=_make_index_df(dates, weak=False),
+    )
+    res_c = run_scan(provider=prov_c, storage=StorageRepo(data_dir=tmp_path / "no_c"), now_kst=datetime(2026, 12, 30, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_c["signals"]) == 0
+
+    # 2) 손절선 1R 고정 상한 -5.0% 캡 (본절보호 X) + 트레일링 TP1 +8% / CB 6% 검증
+    vcp_ind = compute_indicators(df_a)
+    ep = float(vcp_ind.iloc[-1]["close"])
+    rr_cap = evaluate_rr_geometry(vcp_ind, ep, ep * 0.942, "TRACK_A_VCP")  # 구조 1R -5.8% -> 통과 후 실전 손절 -5.0% 캡
+    assert rr_cap["passed"] is True
+    assert rr_cap["risk_pct"] <= 5.05
+
+    sig_tr = {
+        "signal_id": "20261230_100010_A",
+        "signal_date": "2026-12-29",
+        "origin": "LIVE",
+        "market": "KOSDAQ",
+        "code": "100010",
+        "name": "조합A트레일링",
+        "track": "TRACK_A_VCP",
+        "entry_price": 10_000,
+        "rr_geometry": {"invalidation_ref_price": 9_400, "risk_pct": 6.0},
+        "snapshot": {"market": "KOSDAQ", "atr14_pct": 3.8, "market_regime": "NORMAL"},
+        "tracking": {"status": "ACTIVE", "mfe_pct": 0.0, "mae_pct": 0.0, "max_r_multiple": 0.0},
+        "error_tags": [],
+    }
+    assert _calc_tp1_price(sig_tr) == 10_800
+    assert _calc_trailing_callback_pct(sig_tr) == 6.0
+
+    # +6.5% 도달 후 눌려도 본절보호(BE) 미작동 -> 9,800에서 살아남아야 함
+    bars_no_be = [
+        {"time": f"09{m:02d}00", "open": 10_100, "high": 10_650, "low": 10_050, "close": 10_500, "volume": 1000} for m in range(5)
+    ] + [
+        {"time": f"09{m:02d}00", "open": 10_400, "high": 10_450, "low": 9_800, "close": 9_900, "volume": 1000} for m in range(5, 10)
+    ]
+    res_no_be = evaluate_active_position(
+        signal=sig_tr,
+        safety={"price": 9_900, "open": 10_100, "high": 10_650, "low": 9_800},
+        df_1m=pd.DataFrame(bars_no_be),
+        now_kst=datetime(2026, 12, 30, 15, 35, tzinfo=KST),
+    )
+    assert res_no_be["signal"]["tracking"]["status"] == "ACTIVE"
+    assert res_no_be["signal"]["tracking"]["trailing_armed"] is False
+    assert res_no_be["signal"]["tracking"]["trail_stop_price"] == 9_500  # -5.0% 캡 적용
+
+    # daily_path -5.0% 캡 + TP1 +8% / CB 6% 확인
+    sim_cap = simulate_from_daily_path([[0.0, 1.0, -5.2, -5.1]], risk_pct=6.0)
+    assert sim_cap["close_type"] == "STOP_LOSS" and sim_cap["realized_pct"] == -5.35
+
+    # 3) LIVE_ONLY 전환 시 180일 부진 트랙 유보 계승 + Track D 승격 기준(>=15회 & >=22%) 검증
+    st_inh = StorageRepo(data_dir=tmp_path / "inh")
+    for k in range(20):
+        st_inh.upsert_signal(
+            {
+                "signal_id": f"202612{(k % 20) + 1:02d}_{710000 + k}_A",
+                "signal_date": f"2026-12-{(k % 20) + 1:02d}",
+                "origin": "LIVE",
+                "market": "KOSDAQ",
+                "code": f"{710000 + k}",
+                "name": f"실전A{k}",
+                "track": "TRACK_A_VCP",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.5},
+                "snapshot": {"market": "KOSDAQ", "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "mfe_pct": 14.0, "mae_pct": -1.0, "hit_10pct": True, "hit_3r": True, "realized_pct": 8.0, "realized_r": 1.6},
+                "error_tags": [],
+            }
+        )
+    for k in range(13):
+        st_inh.upsert_signal(
+            {
+                "signal_id": f"202609{(k % 20) + 1:02d}_{720000 + k}_C",
+                "signal_date": f"2026-09-{(k % 20) + 1:02d}",
+                "origin": "BOOTSTRAP",
+                "market": "KOSPI",
+                "code": f"{720000 + k}",
+                "name": f"과거C{k}",
+                "track": "TRACK_C_TURNAROUND",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0, "projected_rr": 3.2},
+                "snapshot": {"market": "KOSPI", "market_regime": "NORMAL"},
+                "tracking": {"status": "COMPLETED", "stopped_out": True, "autopsy_type": "TOXIC_BREAKOUT", "mfe_pct": 1.5, "mae_pct": -6.0, "hit_10pct": False, "hit_3r": False, "realized_pct": -5.35, "realized_r": -1.07},
+                "error_tags": ["RISK_BREACHED_EARLY"],
+            }
+        )
+    pat_entries = [
+        {"date": "2026-12-20", "code": f"{800000 + i}", "tags": ["GAP_BREAKAWAY"], "rr_viable_1to3": (i < 11)}
+        for i in range(44)  # 11/44 = 25.0% (>= 22% & >= 15회 & >= 10회)
+    ]
+    st_inh.save_pattern_doc({"schema_version": 1, "updated_at": "2026-12-30", "patterns": pat_entries})
+    inh_res = run_auto_learning(storage=st_inh, as_of_date="2026-12-30")
+    assert inh_res["cohort_mode"] == "LIVE_ONLY"
+    assert "TRACK_C_TURNAROUND" in inh_res["adaptive_params"]["disabled_tracks"]
+    assert "GAP_BREAKAWAY" in inh_res["promoted_track_d_patterns"]
+
 
 
 

@@ -104,12 +104,12 @@ class Settings:
     dry_run: bool = field(default_factory=lambda: _env_bool("DRY_RUN", False))
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").strip().upper())
 
-    # 유니버스 필터 (KOSPI 500억~20조 / KOSDAQ 1,000억~20조)
+    # 유니버스 필터 (KOSPI 500억~3조 / KOSDAQ 1,000억~3조 — 초대형주 3조+ 저탄력 제외)
     include_kosdaq: bool = field(default_factory=lambda: _env_bool("INCLUDE_KOSDAQ", True))
     min_marcap_krw: int = 50_000_000_000         # KOSPI 500억 원
-    max_marcap_krw: int = 20_000_000_000_000     # KOSPI 20조 원
+    max_marcap_krw: int = 3_000_000_000_000      # KOSPI 3조 원 (초대형주 0% 승률 구간 제외)
     kosdaq_min_marcap_krw: int = 100_000_000_000 # KOSDAQ 1,000억 원
-    kosdaq_max_marcap_krw: int = 20_000_000_000_000  # KOSDAQ 20조 원
+    kosdaq_max_marcap_krw: int = 3_000_000_000_000  # KOSDAQ 3조 원
     top20_min_trading_val_krw: int = 3_000_000_000  # TOP 20 상승률 랭킹 조회 하한(30억 원)
     min_turnover_marcap_ratio_pct: float = 1.5      # 공개 중립 기본값 (실전 수치는 KOSPI_STRATEGY_PARAMS_JSON 주입)
     turnover_exception_abs_floor_krw: int = 1_000_000_000  # 공개 중립 기본값 (실전 수치는 Secret 주입)
@@ -123,6 +123,9 @@ class Settings:
     max_chg_pct: float = 15.0
     max_upper_wick_ratio: float = 0.40
     max_disparity_20_pct: float = 115.0
+    min_atr14_pct: float = 3.0                   # 최소 14일 ATR(%) — 저변동성(<3%) 거북이 종목 차단
+    block_weak_regime_entries: bool = True       # 약세장(WEAK) 레짐 신규 진입 차단
+    enable_track_c: bool = False                 # Track C 기본 비활성 (구조적 출혈 구간 차단)
     weak_regime_index_drop_pct: float = -2.0
     index_bars: int = 100
     ohlcv_bars: int = 150
@@ -184,11 +187,13 @@ class Settings:
     track_d_dna_min_chg_pct: float = 3.5            # Track D 자동DNA 최소 당일 상승률(%)
     track_d_dna_max_marcap_krw: int = 3_000_000_000_000  # Track D 자동DNA 최대 시총(3조 원)
     enable_trailing_100: bool = True                # TP1 발동 후 100% 전량 트레일링 스탑 추적
-    trailing_100_callback_pct: float = 10.0         # 기본 트레일링 콜백(%)
-    trailing_100_min_callback_pct: float = 8.0      # ATR 연동 최소 콜백(%)
-    trailing_100_max_callback_pct: float = 12.0     # ATR 연동 최대 콜백(%)
-    trailing_100_tp1_pct: float = 10.0              # TP1 발동 수익률(%)
-    trailing_100_tp1_r_mult: float = 2.5            # TP1 발동 R배수(min(10%, 2.5R))
+    max_sl_cap_pct: float = 5.0                     # 실전 손절선 1R 고정 상한 캡(%) — 본절보호 X
+    trailing_100_breakeven_floor: bool = False      # 본절보호(BE) 비활성: 손절선 1R 고정 후 트레일링만 적용
+    trailing_100_callback_pct: float = 6.0          # 기본 트레일링 콜백(%)
+    trailing_100_min_callback_pct: float = 6.0      # ATR 연동 최소 콜백(%)
+    trailing_100_max_callback_pct: float = 8.0      # ATR 연동 최대 콜백(%)
+    trailing_100_tp1_pct: float = 8.0               # TP1 발동 수익률(%)
+    trailing_100_tp1_r_mult: float = 2.5            # TP1 발동 R배수(min(8%, 2.5R))
 
 
 settings = Settings()
@@ -208,6 +213,9 @@ _STRATEGY_PARAM_CASTERS: dict[str, type] = {
     "max_chg_pct": float,
     "max_upper_wick_ratio": float,
     "max_disparity_20_pct": float,
+    "min_atr14_pct": float,
+    "block_weak_regime_entries": bool,
+    "enable_track_c": bool,
     "weak_regime_index_drop_pct": float,
     "track_a_vcp_ratio_max": float,
     "track_a_dry_vol_ratio_max": float,
@@ -241,7 +249,11 @@ _STRATEGY_PARAM_CASTERS: dict[str, type] = {
     "track_d_dna_min_rs_20d": float,
     "track_d_dna_min_chg_pct": float,
     "track_d_dna_max_marcap_krw": int,
+    "max_sl_cap_pct": float,
+    "trailing_100_breakeven_floor": bool,
     "trailing_100_callback_pct": float,
+    "trailing_100_min_callback_pct": float,
+    "trailing_100_max_callback_pct": float,
     "trailing_100_tp1_pct": float,
     "trailing_100_tp1_r_mult": float,
     "orderflow_profit_alert_min_mfe_pct": float,
@@ -275,6 +287,7 @@ def apply_strategy_params_override(
         "max_chg_pct": (3.0, 29.5),
         "max_upper_wick_ratio": (0.10, 0.85),
         "max_disparity_20_pct": (102.0, 160.0),
+        "min_atr14_pct": (0.0, 10.0),
         "weak_regime_index_drop_pct": (-10.0, 0.0),
         "track_a_vcp_ratio_max": (0.20, 1.20),
         "track_a_dry_vol_ratio_max": (0.20, 1.20),
@@ -308,7 +321,10 @@ def apply_strategy_params_override(
         "track_d_dna_min_rs_20d": (-5.0, 30.0),
         "track_d_dna_min_chg_pct": (1.0, 15.0),
         "track_d_dna_max_marcap_krw": (200_000_000_000, 20_000_000_000_000),
-        "trailing_100_callback_pct": (5.0, 20.0),
+        "max_sl_cap_pct": (2.0, 15.0),
+        "trailing_100_callback_pct": (4.0, 20.0),
+        "trailing_100_min_callback_pct": (4.0, 15.0),
+        "trailing_100_max_callback_pct": (5.0, 20.0),
         "trailing_100_tp1_pct": (5.0, 25.0),
         "trailing_100_tp1_r_mult": (1.5, 5.0),
         "orderflow_profit_alert_min_mfe_pct": (10.0, 60.0),
@@ -316,10 +332,18 @@ def apply_strategy_params_override(
     for key, caster in _STRATEGY_PARAM_CASTERS.items():
         if key in data and data[key] is not None:
             try:
-                val = caster(data[key])
+                raw_v = data[key]
+                if caster is bool:
+                    val = (
+                        raw_v
+                        if isinstance(raw_v, bool)
+                        else str(raw_v).strip().lower() in {"1", "true", "yes", "y", "on"}
+                    )
+                else:
+                    val = caster(raw_v)
                 if isinstance(val, float) and not math.isfinite(val):
                     continue
-                if key in _bounds:
+                if key in _bounds and not isinstance(val, bool):
                     lo, hi = _bounds[key]
                     if not (lo <= float(val) <= hi):
                         continue
