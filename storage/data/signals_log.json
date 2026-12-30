@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29 15:53:39 KST",
+  "updated_at": "2026-12-30 09:03:29 KST",
   "signals": [
     {
       "signal_id": "20260410_003010_B",
@@ -9240,9 +9240,9 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 7,
-        "mfe_pct": 0.0,
+        "mfe_pct": 2.89,
         "mae_pct": -4.34,
-        "max_r_multiple": 0.0,
+        "max_r_multiple": 0.67,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
@@ -10089,7 +10089,7 @@
         "days_elapsed": 3,
         "mfe_pct": 5.16,
         "mae_pct": -2.97,
-        "max_r_multiple": 1.0,
+        "max_r_multiple": 1.21,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
