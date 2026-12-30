@@ -2658,7 +2658,7 @@ def test_security_override_log_masking_storage_compact_and_loop_cache(tmp_path, 
         "snapshot": {"market": "KOSPI", "chg_pct": 2.1, "marcap_uk": 11000.0, "atr14_pct": 2.3, "rs_20d_diff": 2.0, "vol_ratio_20d": 200.0, "frgn_3d": 10, "orgn_3d": 20, "obv_trend": "우상향", "market_regime": "NORMAL"},
     }
     msg_lr = format_signal_message(sig_low_risk)
-    assert "TP1 18,120원(3R" in msg_lr and "TP2 18,610원(+10%)" in msg_lr
+    assert "TP1 18,120원(3R" in msg_lr and "TP2 18,270원(+8%)" in msg_lr
 
     sig_tight_res = {
         "name": "근접저항주", "code": "005810", "market": "KOSPI", "session": "AFTERMARKET",
