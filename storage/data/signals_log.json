@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-31 10:08:57 KST",
+  "updated_at": "2026-12-31 19:21:55 KST",
   "signals": [
     {
       "signal_id": "20260416_025540_A",
@@ -3997,9 +3997,9 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 24700,
+          "d1": 25300,
           "d3": 25600,
-          "d5": 25200,
+          "d5": 25400,
           "d7": 26250,
           "d10": null
         },
@@ -4017,15 +4017,15 @@
         "daily_path": [
           [
             0.6,
-            1.81,
+            4.64,
             -0.4,
-            -0.4
+            2.02
           ],
           [
             5.85,
             6.45,
             0.2,
-            1.01
+            0.6
           ],
           [
             1.01,
@@ -4036,20 +4036,20 @@
           [
             4.23,
             4.44,
-            2.82,
+            2.62,
             3.02
           ],
           [
             3.43,
             3.83,
             1.61,
-            1.61
+            2.42
           ],
           [
             3.43,
             8.47,
             3.23,
-            4.64
+            4.84
           ],
           [
             4.64,
@@ -4058,7 +4058,9 @@
             5.85
           ]
         ],
-        "tp1_alerted": true
+        "tp1_alerted": true,
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "strategy_epoch": "v1_legacy"
@@ -4160,15 +4162,15 @@
         "days_elapsed": 6,
         "mfe_pct": 7.16,
         "mae_pct": -0.73,
-        "max_r_multiple": 1.26,
+        "max_r_multiple": 1.45,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 110300,
-          "d3": 113200,
-          "d5": 113000,
+          "d1": 109200,
+          "d3": 112300,
+          "d5": 112300,
           "d7": null,
           "d10": null
         },
@@ -4186,41 +4188,43 @@
         "daily_path": [
           [
             1.47,
-            1.47,
+            1.65,
             -0.73,
-            1.19
+            0.18
           ],
           [
             1.19,
-            4.04,
+            4.13,
             0.18,
-            3.67
+            2.84
           ],
           [
             3.67,
             5.23,
-            3.67,
-            3.85
+            2.57,
+            3.03
           ],
           [
             3.85,
             6.51,
-            3.58,
-            5.05
+            3.3,
+            4.13
           ],
           [
             5.05,
             5.32,
             0.73,
-            3.67
+            3.03
           ],
           [
             5.05,
             7.16,
             3.58,
-            6.42
+            5.69
           ]
-        ]
+        ],
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
@@ -4333,17 +4337,17 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 6,
-        "mfe_pct": 2.3,
+        "mfe_pct": 4.18,
         "mae_pct": -2.61,
-        "max_r_multiple": 0.44,
+        "max_r_multiple": 0.85,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 47350,
-          "d3": 48200,
-          "d5": 47800,
+          "d1": 47000,
+          "d3": 48450,
+          "d5": 47750,
           "d7": null,
           "d10": null
         },
@@ -4361,41 +4365,43 @@
         "daily_path": [
           [
             -1.15,
-            -1.15,
+            -0.42,
             -2.61,
-            -1.15
+            -1.88
           ],
           [
             -1.57,
             0.63,
             -1.57,
-            0.63
+            0.52
           ],
           [
             0.63,
             2.3,
             0.42,
-            0.63
+            1.15
           ],
           [
             0.63,
             0.94,
-            -1.25,
-            -0.63
+            -1.46,
+            -0.31
           ],
           [
             -0.94,
-            0.21,
+            4.18,
             -1.88,
-            -0.21
+            -0.31
           ],
           [
             -0.42,
             1.46,
             -1.15,
-            0.31
+            0.73
           ]
-        ]
+        ],
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
@@ -4517,7 +4523,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 17320,
+          "d1": 17340,
           "d3": 17180,
           "d5": null,
           "d7": null,
@@ -4539,27 +4545,29 @@
             2.19,
             4.27,
             0.53,
-            2.73
+            2.85
           ],
           [
             2.91,
             2.91,
             -2.97,
-            -1.25
+            -1.96
           ],
           [
             -0.42,
-            2.02,
+            2.55,
             -1.78,
             1.9
           ],
           [
             0.83,
             3.5,
-            0.83,
-            2.61
+            0.42,
+            2.49
           ]
-        ]
+        ],
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
@@ -4673,16 +4681,16 @@
       "tracking": {
         "status": "ACTIVE",
         "days_elapsed": 3,
-        "mfe_pct": 0.62,
-        "mae_pct": -6.0,
-        "max_r_multiple": 0.15,
+        "mfe_pct": 0.93,
+        "mae_pct": -6.83,
+        "max_r_multiple": 0.23,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 4825,
-          "d3": 4600,
+          "d1": 4830,
+          "d3": 4575,
           "d5": null,
           "d7": null,
           "d10": null
@@ -4701,21 +4709,21 @@
         "daily_path": [
           [
             0.0,
-            0.62,
+            0.93,
             -0.93,
-            -0.1
+            0.0
           ],
           [
             -2.69,
             -1.86,
-            -5.9,
-            -5.28
+            -6.83,
+            -4.76
           ],
           [
             -4.97,
             -3.73,
             -6.0,
-            -4.76
+            -5.28
           ]
         ],
         "close_type": "STOP_LOSS",
@@ -4724,7 +4732,9 @@
         "realized_r": -1.5,
         "closed_at_kst": "2026-12-29 09:04 KST",
         "sl_settled_date": "2026-12-29",
-        "exit_alerted": true
+        "exit_alerted": true,
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
@@ -4846,7 +4856,7 @@
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 223500,
+          "d1": 221500,
           "d3": 228500,
           "d5": null,
           "d7": null,
@@ -4875,11 +4885,11 @@
             -0.85,
             -0.21,
             -5.74,
-            -4.89
+            -5.74
           ],
           [
             -4.68,
-            -3.51,
+            -3.4,
             -5.11,
             -3.62
           ],
@@ -4889,7 +4899,9 @@
             -4.68,
             -2.77
           ]
-        ]
+        ],
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
@@ -5004,13 +5016,13 @@
         "days_elapsed": 1,
         "mfe_pct": 2.13,
         "mae_pct": -3.01,
-        "max_r_multiple": 0.36,
+        "max_r_multiple": 0.44,
         "hit_10pct": false,
         "hit_20pct": false,
         "hit_30pct": false,
         "hit_3r": false,
         "closes": {
-          "d1": 79000,
+          "d1": 79800,
           "d3": null,
           "d5": null,
           "d7": null,
@@ -5032,9 +5044,11 @@
             -0.75,
             2.13,
             -3.01,
-            -0.88
+            0.13
           ]
-        ]
+        ],
+        "tracking_extended": false,
+        "tracking_max_days": 10
       },
       "error_tags": [],
       "closing_audit": {
