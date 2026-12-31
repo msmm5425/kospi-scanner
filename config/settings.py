@@ -54,6 +54,18 @@ def get_dynamic_min_trading_val_krw(now_kst: datetime | None = None, market: str
     return 1_500_000_000 * scale
 
 
+def get_intraday_turnover_scale(now_kst: datetime | None = None) -> float:
+    """장중 시간대별 누적 시총 회전율 스케일 계수 반환 (09:00~10:30 0.35x / 10:30~13:00 0.65x / 그 외 1.0x)."""
+    if now_kst is None:
+        return 1.0
+    t = (now_kst.astimezone(KST) if now_kst.tzinfo is not None else now_kst).time()
+    if dt_time(9, 0) <= t < dt_time(10, 30):
+        return 0.35
+    if dt_time(10, 30) <= t < dt_time(13, 0):
+        return 0.65
+    return 1.0
+
+
 def classify_market_session(now_kst: datetime | None = None) -> str:
     """KST 시각 기준으로 PREMARKET / REGULAR / AFTERMARKET 장 세션을 판별한다."""
     if now_kst is None:
@@ -126,6 +138,8 @@ class Settings:
     min_atr14_pct: float = 3.0                   # 최소 14일 ATR(%) — 저변동성(<3%) 거북이 종목 차단
     block_weak_regime_entries: bool = True       # 약세장(WEAK) 레짐 신규 진입 차단
     enable_track_c: bool = False                 # Track C 기본 비활성 (구조적 출혈 구간 차단)
+    enable_turnover_or_weekly_ppo_filter: bool = True  # 시총회전율>=1.0%(장중스케일) 또는 1W PPO>0 모멘텀 필터
+    min_momentum_turnover_pct: float = 1.0       # 실데이터 최적 시총회전율 하한(%)
     strategy_epoch: str = "v2_combo_a"           # 현재 전략 세대 태그 (구 전략 v1_legacy와 학습 코호트 분리)
     weak_regime_index_drop_pct: float = -2.0
     index_bars: int = 100
@@ -167,6 +181,8 @@ class Settings:
     # 쿨다운 · 오답노트 · 분석 · 연속 스캔 스케줄 (08:00~21:00)
     cooldown_trading_days: int = 5
     error_tracking_max_days: int = 10
+    error_tracking_extended_max_days: int = 20        # 트레일링 무장 또는 수익 유지 시 D+20 연장 추적 상한
+    error_tracking_extend_min_gain_pct: float = 3.0   # 미무장 상태에서 D+10 -> D+20 연장 최소 종가 수익률(%)
     top20_lookback_trading_days: int = 7
     scan_schedule_kst: tuple[str, ...] = ("07:38-11:15", "11:10-14:45", "14:40-18:10", "18:05-21:05")
     loop_interval_sec: int = 120
@@ -217,6 +233,10 @@ _STRATEGY_PARAM_CASTERS: dict[str, type] = {
     "min_atr14_pct": float,
     "block_weak_regime_entries": bool,
     "enable_track_c": bool,
+    "enable_turnover_or_weekly_ppo_filter": bool,
+    "min_momentum_turnover_pct": float,
+    "error_tracking_extended_max_days": int,
+    "error_tracking_extend_min_gain_pct": float,
     "weak_regime_index_drop_pct": float,
     "track_a_vcp_ratio_max": float,
     "track_a_dry_vol_ratio_max": float,
@@ -289,6 +309,9 @@ def apply_strategy_params_override(
         "max_upper_wick_ratio": (0.10, 0.85),
         "max_disparity_20_pct": (102.0, 160.0),
         "min_atr14_pct": (0.0, 10.0),
+        "min_momentum_turnover_pct": (0.2, 10.0),
+        "error_tracking_extended_max_days": (10, 40),
+        "error_tracking_extend_min_gain_pct": (0.0, 15.0),
         "weak_regime_index_drop_pct": (-10.0, 0.0),
         "track_a_vcp_ratio_max": (0.20, 1.20),
         "track_a_dry_vol_ratio_max": (0.20, 1.20),

@@ -4031,6 +4031,193 @@ def test_combo_a_filters_fixed_sl_cap_no_be_trailing_and_live_inheritance(tmp_pa
     assert ep_res["readiness_scorecard"]["breakdown"]["sample_depth_25"] == 10.0
 
 
+def test_option_a_turnover_or_ppo1w_and_d20_extension(tmp_path):
+    """옵션 A 검증: 시총회전율>=1.0%(장중 스케일) OR 1W PPO>0 필터 + 수익/트레일링 포지션 D+20 연장 추적."""
+    from config.settings import get_intraday_turnover_scale
+
+    # 1) 장중 시간대별 회전율 스케일 검증
+    assert get_intraday_turnover_scale(datetime(2027, 1, 4, 9, 30, tzinfo=KST)) == 0.35
+    assert get_intraday_turnover_scale(datetime(2027, 1, 4, 11, 30, tzinfo=KST)) == 0.65
+    assert get_intraday_turnover_scale(datetime(2027, 1, 4, 14, 0, tzinfo=KST)) == 1.0
+    assert get_intraday_turnover_scale(datetime(2027, 1, 4, 16, 0, tzinfo=KST)) == 1.0
+    assert get_intraday_turnover_scale(datetime(2027, 1, 4, 8, 30, tzinfo=KST)) == 1.0
+
+    # 2) 회전율<1.0% & 1W PPO<=0 차단 vs 장중 09:30 스케일(0.35%) 통과 vs 회전율>=1.0% 통과 vs 1W PPO>0 통과 검증
+    dates = _trading_dates(160)
+    df_b = _make_track_b_pullback_df(dates)
+    # 앞 80일 고가(52,000, 소거래량) -> 이후 하락 후 반등 형태를 만들어 1W PPO <= 0 유도 (상단 공백은 +40% 확보)
+    df_low_ppo = df_b.copy()
+    for i in range(85):
+        df_low_ppo.loc[i, ["open", "high", "low", "close", "volume"]] = [51_500, 52_500, 50_500, 52_000, 50_000]
+    from indicators.technicals import evaluate_weekly_mtf
+    wk_chk = evaluate_weekly_mtf(compute_indicators(df_low_ppo), track="TRACK_B_PULLBACK")
+    assert float(wk_chk["ppo_1w"]) <= 0.0
+    wk_pos = evaluate_weekly_mtf(compute_indicators(df_b), track="TRACK_B_PULLBACK")
+    assert float(wk_pos["ppo_1w"]) > 0.0
+
+    sup_ok = {"frgn_today": 10_000, "orgn_today": 12_000, "frgn_3d": 30_000, "orgn_3d": 25_000, "total_5d": 80_000, "pos_days_5d": 4, "intraday_pending": False}
+    last_amt = float(df_low_ppo.iloc[-1]["amount"])
+    last_cls = float(df_low_ppo.iloc[-1]["close"])
+    # 시총을 last_amt / 0.005 로 설정 -> 시총회전율 정확히 0.50% (< 1.0%, >= 0.35%)
+    mc_low_turn = min(2_800_000_000_000, max(200_000_000_000, int(last_amt / 0.005)))
+    df_low_ppo.loc[df_low_ppo.index[-1], "amount"] = mc_low_turn * 0.005
+
+    prov_block = MockProvider(
+        universe=[{"code": "200010", "name": "저회전약추세", "marcap": mc_low_turn, "trading_val": mc_low_turn * 0.005, "price": last_cls, "chg_pct": 5.0}],
+        ohlcv_map={"200010": df_low_ppo},
+        supply_map={"200010": sup_ok},
+        index_df=_make_index_df(dates, weak=False),
+    )
+    # 14:00 (스케일 1.0 -> 1.0% 필요): 0.50% < 1.0% & 1W PPO <= 0 -> 차단!
+    res_blk = run_scan(provider=prov_block, storage=StorageRepo(data_dir=tmp_path / "opt_a_blk"), now_kst=datetime(2026, 12, 30, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_blk["signals"]) == 0
+    assert any("에너지·주봉추세 미달" in r for nm in res_blk["near_misses"] for r in (nm.get("reasons") or []))
+
+    # 09:30 (스케일 0.35 -> 0.35% 필요): 0.50% >= 0.35% -> 통과!
+    res_am = run_scan(provider=prov_block, storage=StorageRepo(data_dir=tmp_path / "opt_a_am"), now_kst=datetime(2026, 12, 30, 9, 30, tzinfo=KST), send_notifications=False)
+    assert len(res_am["signals"]) == 1
+
+    # 14:00 에 회전율 1.2% (>= 1.0%): 1W PPO <= 0 이어도 통과!
+    df_hi_turn = df_low_ppo.copy()
+    df_hi_turn.loc[df_hi_turn.index[-1], "amount"] = mc_low_turn * 0.012
+    prov_hi = MockProvider(
+        universe=[{"code": "200011", "name": "고회전돌파", "marcap": mc_low_turn, "trading_val": mc_low_turn * 0.012, "price": last_cls, "chg_pct": 5.0}],
+        ohlcv_map={"200011": df_hi_turn},
+        supply_map={"200011": sup_ok},
+        index_df=_make_index_df(dates, weak=False),
+    )
+    res_hi = run_scan(provider=prov_hi, storage=StorageRepo(data_dir=tmp_path / "opt_a_hi"), now_kst=datetime(2026, 12, 30, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_hi["signals"]) == 1
+
+    # 14:00 에 회전율 0.50% (< 1.0%) 이지만 1W PPO > 0 인 경우 -> 통과!
+    df_pos_ppo = df_b.copy()
+    df_pos_ppo.loc[df_pos_ppo.index[-1], "amount"] = mc_low_turn * 0.005
+    prov_pos = MockProvider(
+        universe=[{"code": "200012", "name": "주봉강세저회전", "marcap": mc_low_turn, "trading_val": mc_low_turn * 0.005, "price": float(df_pos_ppo.iloc[-1]["close"]), "chg_pct": 5.0}],
+        ohlcv_map={"200012": df_pos_ppo},
+        supply_map={"200012": sup_ok},
+        index_df=_make_index_df(dates, weak=False),
+    )
+    res_pos = run_scan(provider=prov_pos, storage=StorageRepo(data_dir=tmp_path / "opt_a_pos"), now_kst=datetime(2026, 12, 30, 14, 0, tzinfo=KST), send_notifications=False)
+    assert len(res_pos["signals"]) == 1
+
+    # 3) D+10 -> D+20 연장 추적 검증 (무장/수익 유지 -> 연장, 횡보/손실 -> D+10 종료)
+    ext_dates = _trading_dates(90)
+    sig_idx = 65  # 이후 24거래일 확보
+    sig_date = ext_dates[sig_idx]
+
+    def _build_post_df(path_closes: list[tuple[float, float, float, float]]) -> pd.DataFrame:
+        rows = []
+        for idx_d, d in enumerate(ext_dates):
+            if idx_d <= sig_idx:
+                rows.append({"date": d, "open": 9_900, "high": 10_100, "low": 9_800, "close": 10_000, "volume": 100_000, "amount": 1_000_000_000})
+            else:
+                k = idx_d - sig_idx - 1
+                o, h, l, c = path_closes[min(k, len(path_closes) - 1)]
+                rows.append({"date": d, "open": o, "high": h, "low": l, "close": c, "volume": 120_000, "amount": 1_200_000_000})
+        return pd.DataFrame(rows)
+
+    # 종목 A (트레일링 무장 상태): D+1~D+10 완만 상승 (+9% 돌파 무장, 미청산), D+11~D+13 +22% 급등, D+14 -7% 콜백 청산
+    path_armed = [
+        (10_050, 10_300, 9_950, 10_200),  # D1
+        (10_200, 10_400, 10_100, 10_300), # D2
+        (10_300, 10_500, 10_200, 10_400), # D3
+        (10_400, 10_550, 10_300, 10_500), # D4
+        (10_500, 10_650, 10_400, 10_600), # D5
+        (10_600, 10_700, 10_500, 10_650), # D6
+        (10_650, 10_750, 10_550, 10_700), # D7
+        (10_700, 10_900, 10_600, 10_850), # D8: TP1(+8%) 무장!
+        (10_850, 11_100, 10_750, 11_000), # D9
+        (11_000, 11_300, 10_900, 11_200), # D10: 종가 +12%, 무장 유지 -> 연장!
+        (11_200, 11_800, 11_100, 11_700), # D11
+        (11_700, 12_200, 11_600, 12_100), # D12: +22% 급등!
+        (12_100, 12_300, 11_900, 12_000), # D13: 고점 12,300 -> 콜백 6% = 11,562
+        (11_800, 11_850, 11_300, 11_400), # D14: 11,562 이탈 -> TRAILING_100_PROFIT 청산!
+    ] + [(11_400, 11_500, 11_300, 11_400)] * 10
+
+    # 종목 B (미무장 +4.5% 수익 유지): D+10 종가 +4.5% (>= +3%) -> D+20까지 연장 후 TIME_EXIT_D20 종료
+    path_gain = [(10_050, 10_500, 9_900, 10_450)] * 24
+
+    # 종목 C (횡보 +1.0%): D+10 종가 +1.0% (< +3%, 미무장) -> D+10 즉시 종료
+    path_flat = [(10_000, 10_200, 9_850, 10_100)] * 24
+
+    # 종목 D (D+8 트레일링 청산 완료): 이미 D+10 이전 청산됨 -> 연장 금지, D+10 즉시 종료
+    path_pre_exit = [
+        (10_050, 10_950, 10_000, 10_900),  # D1: TP1(+8%) 무장 (고점 10,950 -> 콜백 6% = 10,293)
+        (10_900, 11_200, 10_800, 11_100),  # D2: 고점 11,200 -> 콜백 6% = 10,528
+        (10_400, 10_450, 10_100, 10_200),  # D3: 10,528 이탈 -> TRAILING_100_PROFIT!
+    ] + [(10_200, 10_400, 10_100, 10_350)] * 21
+
+    st_ext = StorageRepo(data_dir=tmp_path / "opt_a_d20")
+    for code_i, name_i, origin_i in [
+        ("300010", "트레일연장", "BOOTSTRAP"),
+        ("300020", "수익연장", "LIVE"),
+        ("300030", "횡보D10종료", "LIVE"),
+        ("300040", "조기트레일청산", "BOOTSTRAP"),
+    ]:
+        st_ext.upsert_signal(
+            {
+                "signal_id": f"{sig_date.replace('-', '')}_{code_i}_B",
+                "signal_date": sig_date,
+                "origin": origin_i,
+                "market": "KOSPI",
+                "code": code_i,
+                "name": name_i,
+                "track": "TRACK_B_PULLBACK",
+                "entry_price": 10_000,
+                "rr_geometry": {"invalidation_ref_price": 9_500, "risk_pct": 5.0},
+                "snapshot": {"market": "KOSPI", "atr14_pct": 3.5, "market_regime": "NORMAL"},
+                "tracking": {"status": "ACTIVE", "mfe_pct": 0.0, "mae_pct": 0.0, "max_r_multiple": 0.0},
+                "error_tags": [],
+            }
+        )
+
+    prov_ext = MockProvider(
+        universe=[],
+        ohlcv_map={
+            "300010": _build_post_df(path_armed),
+            "300020": _build_post_df(path_gain),
+            "300030": _build_post_df(path_flat),
+            "300040": _build_post_df(path_pre_exit),
+        },
+        supply_map={},
+        index_df=_make_index_df(ext_dates, weak=False),
+    )
+
+    # D+10 시점 평가: 300010 & 300020은 ACTIVE 유지(연장), 300030 & 300040은 COMPLETED
+    update_error_logs(provider=prov_ext, storage=st_ext, as_of_date=ext_dates[sig_idx + 10], dry_run=False)
+    by_code_d10 = {s["code"]: s for s in st_ext.get_signals()}
+    assert by_code_d10["300010"]["tracking"]["status"] == "ACTIVE"
+    assert by_code_d10["300010"]["tracking"]["tracking_extended"] is True
+    assert by_code_d10["300010"]["tracking"]["tracking_max_days"] == 20
+    assert by_code_d10["300020"]["tracking"]["status"] == "ACTIVE"
+    assert by_code_d10["300020"]["tracking"]["tracking_extended"] is True
+    assert by_code_d10["300030"]["tracking"]["status"] == "COMPLETED"
+    assert by_code_d10["300030"]["tracking"]["tracking_extended"] is False
+    assert by_code_d10["300030"]["tracking"]["close_type"] == "TIME_EXIT_D10"
+    assert by_code_d10["300040"]["tracking"]["status"] == "COMPLETED"
+    assert by_code_d10["300040"]["tracking"]["tracking_extended"] is False
+    assert by_code_d10["300040"]["tracking"]["close_type"] == "TRAILING_100_PROFIT"
+
+    # D+14 시점 평가: 300010(BOOTSTRAP)은 D+12 +22% 고점 포착 후 D+14 트레일링 청산(COMPLETED), 300020은 계속 ACTIVE
+    update_error_logs(provider=prov_ext, storage=st_ext, as_of_date=ext_dates[sig_idx + 14], dry_run=False)
+    by_code_d14 = {s["code"]: s for s in st_ext.get_signals()}
+    assert by_code_d14["300010"]["tracking"]["status"] == "COMPLETED"
+    assert by_code_d14["300010"]["tracking"]["close_type"] == "TRAILING_100_PROFIT"
+    assert by_code_d14["300010"]["tracking"]["mfe_pct"] >= 22.0
+    assert by_code_d14["300010"]["tracking"]["realized_pct"] >= 14.0
+    assert by_code_d14["300020"]["tracking"]["status"] == "ACTIVE"
+
+    # D+20 시점 평가: 300020은 D+20 만기 COMPLETED(TIME_EXIT_D20) + d15/d20 종가 기록
+    update_error_logs(provider=prov_ext, storage=st_ext, as_of_date=ext_dates[sig_idx + 20], dry_run=False)
+    by_code_d20 = {s["code"]: s for s in st_ext.get_signals()}
+    assert by_code_d20["300020"]["tracking"]["status"] == "COMPLETED"
+    assert by_code_d20["300020"]["tracking"]["close_type"] == "TIME_EXIT_D20"
+    assert by_code_d20["300020"]["tracking"]["days_elapsed"] == 20
+    assert by_code_d20["300020"]["tracking"]["closes"]["d15"] == 10_450
+    assert by_code_d20["300020"]["tracking"]["closes"]["d20"] == 10_450
+
+
 
 
 

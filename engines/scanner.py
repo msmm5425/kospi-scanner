@@ -8,7 +8,14 @@ import time
 from datetime import datetime
 from typing import Any
 
-from config.settings import KST, classify_market_session, get_dynamic_min_trading_val_krw, sanitize_public_log, settings
+from config.settings import (
+    KST,
+    classify_market_session,
+    get_dynamic_min_trading_val_krw,
+    get_intraday_turnover_scale,
+    sanitize_public_log,
+    settings,
+)
 from engines.auto_learner import check_learned_guards
 from indicators.orderflow_shield import evaluate_krx_orderflow_shield
 from indicators.technicals import compute_indicators, evaluate_intraday_confirmation, evaluate_weekly_mtf
@@ -551,6 +558,34 @@ def run_scan(
                     },
                 }
                 continue
+
+            ppo_1w_val = float(wk_mtf.get("ppo_1w") or 0.0)
+            if bool(getattr(settings, "enable_turnover_or_weekly_ppo_filter", True)) and marcap > 0:
+                base_min_turn = float(getattr(settings, "min_momentum_turnover_pct", 1.0))
+                turn_scale = (
+                    get_intraday_turnover_scale(eff_now)
+                    if (session_type == "REGULAR" and str(origin or "LIVE").upper() != "BOOTSTRAP")
+                    else 1.0
+                )
+                eff_min_turn = round(base_min_turn * turn_scale, 3)
+                if turn_mc_pct < eff_min_turn and ppo_1w_val <= 0.0:
+                    last_reject_resp = last_reject_resp or {
+                        "outcome": "strategy_rejected",
+                        "near_miss": {
+                            "code": code,
+                            "name": name,
+                            "market": item_market,
+                            "price": int(round(entry_price)),
+                            "chg_pct": gate_res["metrics"]["chg_pct"],
+                            "track": cand_track.get("track_label") or cand_track["track"],
+                            "passed_count": int(cand_track.get("passed_count", 0)),
+                            "total_checks": int(cand_track.get("total_checks", 1)),
+                            "reasons": [
+                                f"에너지·주봉추세 미달 (시총회전율 {turn_mc_pct:.2f}% < {eff_min_turn:.2f}% & 1W PPO {ppo_1w_val:+.2f}% <= 0)"
+                            ],
+                        },
+                    }
+                    continue
 
             tr_group = "TRACK_D" if cand_track["track"].startswith("TRACK_D") else cand_track["track"]
             if tr_group == "TRACK_D" and ppo_1d_val < 0.0 and marcap > 0 and turn_mc_pct < 0.8:

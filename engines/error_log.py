@@ -47,7 +47,8 @@ def simulate_daily_trade_outcome(
     eff_tp1 = float(tp1_p) if float(tp1_p or 0.0) > entry_p else entry_p * default_tp1_mult
     use_be_floor = bool(getattr(settings, "trailing_100_breakeven_floor", False))
 
-    close_type = "TIME_EXIT_D10"
+    base_max_days = int(getattr(settings, "error_tracking_max_days", 10))
+    close_type = "TIME_EXIT_D20" if len(post_df) > base_max_days else "TIME_EXIT_D10"
     exit_price = float(post_df.iloc[-1]["close"])
     exit_day = len(post_df)
 
@@ -353,9 +354,49 @@ def update_error_logs(
             continue
 
         post_df = df_ind[df_ind["date"] > signal_date].sort_values("date").reset_index(drop=True)
-        post_10 = post_df.head(settings.error_tracking_max_days)
-        if post_10.empty:
+        base_max_days = max(1, int(getattr(settings, "error_tracking_max_days", 10)))
+        ext_max_days = max(base_max_days, int(getattr(settings, "error_tracking_extended_max_days", 20)))
+        ext_min_gain_pct = float(getattr(settings, "error_tracking_extend_min_gain_pct", 3.0))
+
+        post_base = post_df.head(base_max_days)
+        if post_base.empty:
             continue
+
+        prev_tr = dict(sig.get("tracking") or {})
+        tp1_p = _calc_tp1_price(sig)
+        cb_pct = _calc_trailing_callback_pct(sig)
+        has_live_trail_exit = str(prev_tr.get("close_type") or "").startswith("TRAILING_100_")
+
+        sim_base = simulate_daily_trade_outcome(
+            post_df=post_base,
+            entry_p=entry_p,
+            stop_p=stop_p,
+            tp1_p=float(tp1_p),
+            callback_pct=cb_pct,
+            risk_pct=risk_pct,
+        )
+        base_open_at_d10 = (
+            len(post_base) >= base_max_days
+            and not has_live_trail_exit
+            and sim_base["close_type"] not in {"STOP_LOSS", "TRAILING_100_PROFIT", "TRAILING_100_BE"}
+        )
+        d10_close_pct = (
+            ((float(post_base.iloc[-1]["close"]) - entry_p) / entry_p) * 100.0
+            if len(post_base) >= base_max_days and entry_p > 0
+            else 0.0
+        )
+        trailing_armed_by_d10 = bool(
+            prev_tr.get("trailing_armed")
+            or prev_tr.get("tp1_alerted")
+            or sim_base.get("trailing_armed")
+        )
+        extend_tracking = bool(
+            ext_max_days > base_max_days
+            and base_open_at_d10
+            and (trailing_armed_by_d10 or d10_close_pct >= ext_min_gain_pct)
+        )
+        eff_max_days = ext_max_days if extend_tracking else base_max_days
+        post_10 = post_df.head(eff_max_days)
 
         days_elapsed = len(post_10)
         # 경로 기반(Path-Aware) 시계열 순회: 손절 이탈 후 반등("좀비 승자") 차단 및 MFE 이전 MAE 분리 산출
@@ -394,24 +435,26 @@ def update_error_logs(
         hit_30 = bool(mfe_pct >= 30.0)
         hit_3r = bool(max_r >= 3.0)
 
+        close_days = (1, 3, 5, 7, 10, 15, 20) if extend_tracking else (1, 3, 5, 7, 10)
         closes_map: dict[str, int | None] = {}
-        for d_n in (1, 3, 5, 7, 10):
+        for d_n in close_days:
             key = f"d{d_n}"
             if days_elapsed >= d_n:
                 closes_map[key] = int(round(float(post_10.iloc[d_n - 1]["close"])))
             else:
                 closes_map[key] = None
 
-        prev_tr = dict(sig.get("tracking") or {})
-        tp1_p = _calc_tp1_price(sig)
-        cb_pct = _calc_trailing_callback_pct(sig)
-        sim_out = simulate_daily_trade_outcome(
-            post_df=post_10,
-            entry_p=entry_p,
-            stop_p=stop_p,
-            tp1_p=float(tp1_p),
-            callback_pct=cb_pct,
-            risk_pct=risk_pct,
+        sim_out = (
+            sim_base
+            if len(post_10) == len(post_base)
+            else simulate_daily_trade_outcome(
+                post_df=post_10,
+                entry_p=entry_p,
+                stop_p=stop_p,
+                tp1_p=float(tp1_p),
+                callback_pct=cb_pct,
+                risk_pct=risk_pct,
+            )
         )
         daily_path = [
             [
@@ -422,17 +465,30 @@ def update_error_logs(
             ]
             for _, r in post_10.iterrows()
         ]
-        is_completed = days_elapsed >= settings.error_tracking_max_days
+        is_completed = days_elapsed >= eff_max_days
         early_completed = False
         autopsy_meta: dict[str, Any] = {}
 
         # 1) 실시간 100% 트레일링 청산 건은 즉시 완료 유지
-        has_live_trail_exit = str(prev_tr.get("close_type") or "").startswith("TRAILING_100_")
         if has_live_trail_exit:
             is_completed = True
-            early_completed = bool(days_elapsed < settings.error_tracking_max_days)
+            early_completed = bool(days_elapsed < eff_max_days)
 
-        # 2) 손절 확정 건은 D+3 사후 부검(또는 -8% 추가 급락 / D+10 도달) 시 즉시 완료해 자동학습 지연(2주->3일) 해소
+        # 1-b) D+11~D+20 연장 구간에서 일봉 트레일링 청산 확정 시 조기 완료 (BOOTSTRAP 즉시, LIVE는 종가 방어선 이탈 시)
+        is_bootstrap_sig = str(sig.get("origin") or "LIVE").upper() == "BOOTSTRAP"
+        last_close = float(post_10.iloc[-1]["close"])
+        if (
+            not is_completed
+            and extend_tracking
+            and days_elapsed > base_max_days
+            and sim_out["close_type"] in {"TRAILING_100_PROFIT", "TRAILING_100_BE"}
+        ):
+            live_stop_ref = float(prev_tr.get("trail_stop_price") or sim_out.get("exit_price") or 0.0)
+            if is_bootstrap_sig or (not prev_tr.get("trailing_armed")) or (live_stop_ref > 0 and last_close <= live_stop_ref):
+                is_completed = True
+                early_completed = True
+
+        # 2) 손절 확정 건은 D+3 사후 부검(또는 -8% 추가 급락 / 만기 도달) 시 즉시 완료해 자동학습 지연(2주->3일) 해소
         if stopped_out and stop_day is not None and stop_p > 0:
             post_sl_df = post_10.iloc[stop_day:]
             post_sl_days = len(post_sl_df)
@@ -450,7 +506,6 @@ def update_error_logs(
         status = "COMPLETED" if is_completed else "ACTIVE"
 
         error_tags = list(sig.get("error_tags") or [])
-        last_close = float(post_10.iloc[-1]["close"])
         is_loser = (not hit_10 and not hit_3r) and (stopped_out or last_close < entry_p)
         if is_completed and is_loser:
             error_tags = _diagnose_error_tags(sig, post_10, sig_index_df, provider)
@@ -461,6 +516,8 @@ def update_error_logs(
             {
                 "status": status,
                 "days_elapsed": days_elapsed,
+                "tracking_extended": extend_tracking,
+                "tracking_max_days": eff_max_days,
                 "mfe_pct": max(mfe_pct, float(prev_tr.get("mfe_pct") or 0.0)) if not stopped_out else mfe_pct,
                 "mae_pct": mae_pct,
                 "pre_mfe_mae_pct": pre_mfe_mae_pct,
