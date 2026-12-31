@@ -18,8 +18,14 @@ jobs:
           python-version: "3.11"
           cache: "pip"
       - run: pip install -q -r requirements.txt
+      - name: Syntax check all Python modules
+        run: python -c "import pathlib, py_compile; [py_compile.compile(str(p), doraise=True) for p in sorted(pathlib.Path('.').rglob('*.py')) if '.venv' not in p.parts]"
+      - name: Validate committed state JSON schema
+        run: python scripts/validate_state_json.py --no-git-floor
       - name: Run pytest -v
         shell: bash
+        env:
+          KOSPI_OFFLINE_TEST: "1"
         run: |
           set -o pipefail
           pytest -v --tb=short 2>&1 | tee pytest_out.txt || {

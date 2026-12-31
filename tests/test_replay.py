@@ -17,7 +17,7 @@ from storage.repo import StorageRepo
 
 def run_synthetic_replay() -> int:
     """네트워크 없이 Phase 1~2 전체 파이프라인 드라이런 검증."""
-    from tests.test_core import (
+    from tests.test_helpers import (
         MockProvider,
         _make_index_df,
         _make_track_a_vcp_df,

@@ -94,6 +94,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python scripts/validate_state_json.py
           git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): daily error log, top20, and auto-learning [skip ci]"
@@ -107,6 +108,7 @@ jobs:
               git fetch origin main
               git reset --hard origin/main
               python main_analyze.py --bootstrap-if-empty --no-notify
+              python scripts/validate_state_json.py
               git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
               if git diff --cached --quiet; then
                 PUSHED=1

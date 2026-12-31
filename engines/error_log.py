@@ -424,6 +424,28 @@ def update_error_logs(
                         pre_stop_max_high = b_h
                         pre_mfe_min_low = running_min_low
 
+        sim_out = (
+            sim_base
+            if len(post_10) == len(post_base)
+            else simulate_daily_trade_outcome(
+                post_df=post_10,
+                entry_p=entry_p,
+                stop_p=stop_p,
+                tp1_p=float(tp1_p),
+                callback_pct=cb_pct,
+                risk_pct=risk_pct,
+            )
+        )
+        # 이미 TP1 무장·트레일링 청산(또는 무장 유지)된 포지션은 이후 주가가 구 초기손절선을 하회해도 손절(stopped_out)로 오분류하지 않음
+        trail_managed_exit = has_live_trail_exit or sim_out["close_type"] in {
+            "TRAILING_100_PROFIT",
+            "TRAILING_100_BE",
+            "TIME_EXIT_TRAILING",
+        }
+        if trail_managed_exit:
+            stopped_out = False
+            stop_day = None
+
         mfe_ref_high = pre_stop_max_high if stopped_out else raw_max_high
         mfe_pct = round(((mfe_ref_high - entry_p) / entry_p) * 100.0, 2)
         mae_pct = round(((raw_min_low - entry_p) / entry_p) * 100.0, 2)
@@ -443,19 +465,6 @@ def update_error_logs(
                 closes_map[key] = int(round(float(post_10.iloc[d_n - 1]["close"])))
             else:
                 closes_map[key] = None
-
-        sim_out = (
-            sim_base
-            if len(post_10) == len(post_base)
-            else simulate_daily_trade_outcome(
-                post_df=post_10,
-                entry_p=entry_p,
-                stop_p=stop_p,
-                tp1_p=float(tp1_p),
-                callback_pct=cb_pct,
-                risk_pct=risk_pct,
-            )
-        )
         daily_path = [
             [
                 round(((float(r["open"]) - entry_p) / entry_p) * 100.0, 2),

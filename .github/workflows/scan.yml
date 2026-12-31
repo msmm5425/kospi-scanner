@@ -233,6 +233,7 @@ jobs:
       - name: Final state sync commit
         if: (!cancelled()) && (github.event_name != 'workflow_dispatch' || github.event.inputs.mode != 'chart_check_summary')
         run: |
+          python scripts/validate_state_json.py
           git add storage/data/signals_log.json storage/data/learning_profile.json storage/data/top20_history.json storage/data/pattern_queue.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): final scan state sync [skip ci]"

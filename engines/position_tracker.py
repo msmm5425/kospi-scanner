@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import logging
 from datetime import datetime
 from typing import Any
@@ -403,10 +404,9 @@ def track_active_positions(
 
     learning_profile = store.load_learning_profile()
     target_hhmmss = eff_now.strftime("%H%M%S") if session_type == "REGULAR" else "153000"
-    updated_cnt = 0
-    events_sent = 0
-    all_events: list[dict[str, Any]] = []
+    min_alert_mfe = float(getattr(settings, "orderflow_profit_alert_min_mfe_pct", 20.0))
 
+    to_check: list[dict[str, Any]] = []
     for sig in active:
         code = str(sig.get("code") or "").zfill(6)
         if not code:
@@ -415,10 +415,14 @@ def track_active_positions(
         tr_curr = sig.get("tracking") or {}
         if tr_curr.get("sl_settled") and tr_curr.get("exit_alerted"):
             continue
+        to_check.append(sig)
+
+    def _eval_one(sig: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        code = str(sig.get("code") or "").zfill(6)
+        tr_curr = sig.get("tracking") or {}
         try:
             safety = dict(provider.get_safety_status(code) or {})
             # 고수익 보유권(+20%+) 종목은 FHKST01010300 실제 체결강도도 보강 조회해 매도압력 경보 정확도 확보
-            min_alert_mfe = float(getattr(settings, "orderflow_profit_alert_min_mfe_pct", 20.0))
             if (
                 safety.get("exec_strength") is None
                 and float(tr_curr.get("mfe_pct") or 0.0) >= (min_alert_mfe - 5.0)
@@ -437,16 +441,7 @@ def track_active_positions(
                 now_kst=eff_now,
                 learning_profile=learning_profile,
             )
-            if ev_res["changed"]:
-                updated_cnt += 1
-                if not dry_run:
-                    store.upsert_signal(ev_res["signal"])
-            for ev in ev_res["events"]:
-                ev_item = {"code": code, "name": sig.get("name"), **ev}
-                all_events.append(ev_item)
-                if send_notifications:
-                    bot.send_position_event(ev_res["signal"], ev)
-                    events_sent += 1
+            return sig, ev_res
         except Exception as exc:
             logger.warning(
                 "실시간 포지션 추적 실패 [%s(%s)] -> 스킵: %s",
@@ -454,6 +449,33 @@ def track_active_positions(
                 code,
                 sanitize_public_log(exc),
             )
+            return sig, None
+
+    is_mock = str(getattr(provider, "provider_name", "")).lower() in {"mock", "bootstrap_slice"}
+    if len(to_check) > 1 and not is_mock:
+        with ThreadPoolExecutor(max_workers=min(3, len(to_check))) as pool:
+            evaluated = list(pool.map(_eval_one, to_check))
+    else:
+        evaluated = [_eval_one(s) for s in to_check]
+
+    updated_cnt = 0
+    events_sent = 0
+    all_events: list[dict[str, Any]] = []
+
+    for sig, ev_res in evaluated:
+        if ev_res is None:
+            continue
+        code = str(sig.get("code") or "").zfill(6)
+        if ev_res["changed"]:
+            updated_cnt += 1
+            if not dry_run:
+                store.upsert_signal(ev_res["signal"])
+        for ev in ev_res["events"]:
+            ev_item = {"code": code, "name": sig.get("name"), **ev}
+            all_events.append(ev_item)
+            if send_notifications:
+                bot.send_position_event(ev_res["signal"], ev)
+                events_sent += 1
 
     return {
         "checked": len(active),

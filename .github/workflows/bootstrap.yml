@@ -124,6 +124,7 @@ jobs:
               git fetch origin main
               git reset --hard origin/main
               python main_bootstrap.py --apply-stage "$STAGE_PATH" --result-out "$RES_PATH"
+              python scripts/validate_state_json.py
               git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
               if git diff --cached --quiet; then
                 PUSHED=1
@@ -140,6 +141,7 @@ jobs:
               python main_bootstrap.py --notify-from "$RES_PATH"
             fi
           else
+            python scripts/validate_state_json.py
             git add storage/data/signals_log.json storage/data/top20_history.json storage/data/pattern_queue.json storage/data/learning_profile.json
             if ! git diff --cached --quiet; then
               git commit -m "chore(learn): bootstrap walk-forward learning state [skip ci]"
