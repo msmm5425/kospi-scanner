@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "updated_at": "2027-01-01 16:25:38 KST",
+  "updated_at": "2027-01-01 21:33:23 KST",
   "learning_started_date": "2026-11-27",
   "learning_days": 33,
   "sample_counts": {
+    "strategy_epoch": "v2_combo_a",
+    "legacy_live_archived": 22,
     "live_total": 0,
     "live_completed": 0,
     "live_winners": 0,
+    "sl_pending_autopsy": 0,
     "bootstrap_completed": 5,
     "effective_completed": 5,
     "effective_winners": 2,
-    "strategy_epoch": "v2_combo_a",
-    "legacy_live_archived": 22,
-    "sl_pending_autopsy": 0,
     "cohort_mode": "LIVE_PLUS_BOOTSTRAP"
   },
   "adaptive_params": {
